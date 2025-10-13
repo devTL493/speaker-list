@@ -419,13 +419,24 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
             {currentSpeaker && (
               <div className="p-3 sm:p-4 bg-primary/10 rounded-lg border-2 border-primary">
                 <div className="flex items-center justify-between">
-                  <div>
+                  <div className="flex-1">
                     <p className="text-sm font-medium text-primary">Spricht gerade</p>
                     <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
+                    <Badge variant="default" className="text-sm mt-1">
+                      {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                    </Badge>
                   </div>
-                  <Badge variant="default" className="text-sm">
-                    {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                  </Badge>
+                  {isHost && (
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id)}
+                      className="h-9 px-3"
+                    >
+                      <Check className="h-4 w-4 mr-2" />
+                      Fertig
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
