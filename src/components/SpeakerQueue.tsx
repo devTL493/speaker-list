@@ -312,6 +312,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   };
 
   const handleMarkSpoken = async (entryId: string, participantId: string) => {
+    // Optimistic UI update - immediately remove from local state
+    setQueue(prevQueue => prevQueue.filter(entry => entry.id !== entryId));
+
+    // Perform database operations
     await supabase.from("speaker_archive").insert({
       event_id: eventId,
       participant_id: participantId,
