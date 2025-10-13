@@ -35,38 +35,38 @@ export function HostControls({ eventId, speakingMode }: Props) {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
 
+  const fetchData = async () => {
+    // Fetch all participants (speakers only, not hosts)
+    const { data: participantsData } = await supabase
+      .from("participants")
+      .select("*")
+      .eq("event_id", eventId)
+      .eq("role", "speaker");
+
+    if (participantsData) {
+      setParticipants(participantsData);
+    }
+
+    // Fetch queue
+    const { data: queueData } = await supabase
+      .from("queue_entries")
+      .select(`
+        id,
+        position,
+        has_spoken,
+        is_speaking,
+        participant:participants(id, name, gender)
+      `)
+      .eq("event_id", eventId)
+      .order("position");
+
+    if (queueData) {
+      setQueue(queueData as any);
+    }
+  };
+
   useEffect(() => {
     if (!eventId) return;
-
-    const fetchData = async () => {
-      // Fetch all participants (speakers only, not hosts)
-      const { data: participantsData } = await supabase
-        .from("participants")
-        .select("*")
-        .eq("event_id", eventId)
-        .eq("role", "speaker");
-
-      if (participantsData) {
-        setParticipants(participantsData);
-      }
-
-      // Fetch queue
-      const { data: queueData } = await supabase
-        .from("queue_entries")
-        .select(`
-          id,
-          position,
-          has_spoken,
-          is_speaking,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .order("position");
-
-      if (queueData) {
-        setQueue(queueData as any);
-      }
-    };
 
     fetchData();
 
@@ -125,6 +125,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
       return;
     }
 
+    await fetchData();
+
     toast({
       title: "Erfolg",
       description: "Zur Redeliste hinzugefügt",
@@ -151,14 +153,15 @@ export function HostControls({ eventId, speakingMode }: Props) {
   };
 
   const handleMarkSpoken = async (entryId: string) => {
-    await supabase
-      .from("queue_entries")
-      .update({ has_spoken: true, is_speaking: false })
-      .eq("id", entryId);
+    // Remove from queue and return to lobby
+    await supabase.from("queue_entries").delete().eq("id", entryId);
+    
+    // Reorder remaining entries
+    await supabase.rpc("reorder_queue", { p_event_id: eventId });
 
     toast({
       title: "Als gesprochen markiert",
-      description: "Der/Die Redner*in wurde als gesprochen markiert",
+      description: "Der/Die Redner*in kann jetzt erneut hinzugefügt werden",
     });
   };
 

@@ -63,7 +63,34 @@ export default function Event() {
       setEvent(data);
     };
 
+    // Check for stored participant ID
+    const storedParticipantId = localStorage.getItem(`participant_${eventId}`);
+    
+    const restoreParticipant = async () => {
+      if (storedParticipantId) {
+        const { data, error } = await supabase
+          .from("participants")
+          .select("*")
+          .eq("id", storedParticipantId)
+          .eq("event_id", eventId)
+          .single();
+
+        if (data && !error) {
+          setParticipant(data);
+          setShowJoinDialog(false);
+          toast({
+            title: "Willkommen zurück!",
+            description: `Angemeldet als ${data.name}`,
+          });
+        } else {
+          // Participant no longer exists, clear storage
+          localStorage.removeItem(`participant_${eventId}`);
+        }
+      }
+    };
+
     fetchEvent();
+    restoreParticipant();
   }, [eventId, toast]);
 
   const handleJoin = async (e: React.FormEvent) => {
@@ -105,6 +132,10 @@ export default function Event() {
 
     setParticipant(data);
     setShowJoinDialog(false);
+    
+    // Store participant ID in localStorage for persistence
+    localStorage.setItem(`participant_${eventId}`, data.id);
+    
     toast({
       title: "Erfolg",
       description: `Beigetreten als ${joinForm.role === "host" ? "Host" : "Redner*in"}`,
