@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -7,20 +7,55 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Badge } from "@/components/ui/badge";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Plus } from "lucide-react";
+import { Plus, Calendar, ArrowRight } from "lucide-react";
+
+type Event = {
+  id: string;
+  title: string;
+  description: string | null;
+  speaking_mode: "normal" | "doppel";
+  created_at: string;
+};
 
 export default function EventList() {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [open, setOpen] = useState(false);
+  const [joinDialogOpen, setJoinDialogOpen] = useState(false);
+  const [eventCode, setEventCode] = useState("");
+  const [events, setEvents] = useState<Event[]>([]);
   const [formData, setFormData] = useState({
     title: "",
     description: "",
     hostPassword: "",
     speakingMode: "normal" as "normal" | "doppel",
   });
+
+  useEffect(() => {
+    fetchEvents();
+  }, []);
+
+  const fetchEvents = async () => {
+    const { data, error } = await supabase
+      .from("events")
+      .select("*")
+      .eq("is_active", true)
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      toast({
+        title: "Fehler",
+        description: "Veranstaltungen konnten nicht geladen werden",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setEvents(data || []);
+  };
 
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,26 +86,46 @@ export default function EventList() {
     });
 
     setOpen(false);
+    fetchEvents();
     navigate(`/event/${data.id}`);
+  };
+
+  const handleJoinByCode = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    const matchedEvent = events.find(event => 
+      event.id.toLowerCase().startsWith(eventCode.toLowerCase())
+    );
+
+    if (matchedEvent) {
+      navigate(`/event/${matchedEvent.id}`);
+    } else {
+      toast({
+        title: "Fehler",
+        description: "Veranstaltung mit diesem Code nicht gefunden",
+        variant: "destructive",
+      });
+    }
   };
 
   return (
     <div className="min-h-screen bg-background p-6">
       <div className="max-w-4xl mx-auto">
-        <div className="flex justify-between items-center mb-8">
-          <div>
-            <h1 className="text-4xl font-bold">Redelisten-Verwaltung</h1>
-            <p className="text-muted-foreground mt-2">
-              Verwalten Sie Redebeiträge mit Quotierungssystemen für produktive Diskussionen
-            </p>
-          </div>
-          <Dialog open={open} onOpenChange={setOpen}>
-            <DialogTrigger asChild>
-              <Button size="lg">
-                <Plus className="mr-2 h-5 w-5" />
-                Veranstaltung erstellen
-              </Button>
-            </DialogTrigger>
+        <div className="flex flex-col gap-6 mb-8">
+          <div className="flex justify-between items-center">
+            <div>
+              <h1 className="text-4xl font-bold">Redelisten-Verwaltung</h1>
+              <p className="text-muted-foreground mt-2">
+                Verwalten Sie Redebeiträge mit Quotierungssystemen für produktive Diskussionen
+              </p>
+            </div>
+            <Dialog open={open} onOpenChange={setOpen}>
+              <DialogTrigger asChild>
+                <Button size="lg">
+                  <Plus className="mr-2 h-5 w-5" />
+                  Veranstaltung erstellen
+                </Button>
+              </DialogTrigger>
             <DialogContent>
               <DialogHeader>
                 <DialogTitle>Neue Veranstaltung erstellen</DialogTitle>
@@ -137,7 +192,73 @@ export default function EventList() {
               </form>
             </DialogContent>
           </Dialog>
+          </div>
+
+          <Card className="bg-accent/50">
+            <CardContent className="pt-6">
+              <div className="flex gap-4 items-end">
+                <div className="flex-1">
+                  <Label htmlFor="event-code">Mit Veranstaltungs-Code beitreten</Label>
+                  <Input
+                    id="event-code"
+                    value={eventCode}
+                    onChange={(e) => setEventCode(e.target.value)}
+                    placeholder="z.B. ABC12345"
+                    className="font-mono"
+                  />
+                </div>
+                <Button onClick={handleJoinByCode} disabled={!eventCode}>
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
         </div>
+
+        {events.length > 0 && (
+          <Card className="mb-6">
+            <CardHeader>
+              <CardTitle className="flex items-center gap-2">
+                <Calendar className="h-5 w-5" />
+                Aktive Veranstaltungen
+              </CardTitle>
+              <CardDescription>
+                Klicken Sie auf eine Veranstaltung, um beizutreten
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-3">
+                {events.map((event) => (
+                  <div
+                    key={event.id}
+                    onClick={() => navigate(`/event/${event.id}`)}
+                    className="p-4 border rounded-lg hover:bg-accent/50 cursor-pointer transition-colors"
+                  >
+                    <div className="flex justify-between items-start">
+                      <div className="flex-1">
+                        <h3 className="font-semibold text-lg">{event.title}</h3>
+                        {event.description && (
+                          <p className="text-sm text-muted-foreground mt-1">
+                            {event.description}
+                          </p>
+                        )}
+                        <div className="flex gap-2 mt-2">
+                          <Badge variant="secondary">
+                            {event.speaking_mode === "normal" ? "Normal Quotiert" : "Doppel Quotiert"}
+                          </Badge>
+                          <Badge variant="outline" className="font-mono">
+                            {event.id.slice(0, 8).toUpperCase()}
+                          </Badge>
+                        </div>
+                      </div>
+                      <ArrowRight className="h-5 w-5 text-muted-foreground" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </CardContent>
+          </Card>
+        )}
 
         <Card>
           <CardHeader>

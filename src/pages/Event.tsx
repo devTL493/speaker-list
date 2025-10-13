@@ -10,6 +10,8 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SpeakerQueue } from "@/components/SpeakerQueue";
 import { HostControls } from "@/components/HostControls";
+import { EventSharing } from "@/components/EventSharing";
+import { Navigation } from "@/components/Navigation";
 
 type Event = {
   id: string;
@@ -118,8 +120,10 @@ export default function Event() {
   }
 
   return (
-    <div className="min-h-screen bg-background p-6">
-      <div className="max-w-6xl mx-auto space-y-6">
+    <div className="min-h-screen bg-background">
+      <Navigation />
+      <div className="p-6">
+        <div className="max-w-6xl mx-auto space-y-6">
         <Card>
           <CardHeader>
             <CardTitle className="text-3xl">{event.title}</CardTitle>
@@ -143,11 +147,15 @@ export default function Event() {
           <div className="md:col-span-2">
             <SpeakerQueue eventId={eventId!} participant={participant} />
           </div>
-          <div>
+          <div className="space-y-4">
             {participant?.role === "host" && (
-              <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
+              <>
+                <EventSharing eventId={eventId!} />
+                <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
+              </>
             )}
           </div>
+        </div>
         </div>
       </div>
 
