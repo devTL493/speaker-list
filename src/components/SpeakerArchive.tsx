@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Archive, Clock } from "lucide-react";
+import { History } from "lucide-react";
 import { format } from "date-fns";
 import { de } from "date-fns/locale";
 
@@ -10,7 +10,6 @@ type ArchiveEntry = {
   id: string;
   spoke_at: string;
   participant: {
-    id: string;
     name: string;
     gender: "male" | "flinta";
   };
@@ -32,7 +31,7 @@ export function SpeakerArchive({ eventId }: Props) {
         .select(`
           id,
           spoke_at,
-          participant:participants(id, name, gender)
+          participant:participants(name, gender)
         `)
         .eq("event_id", eventId)
         .order("spoke_at", { ascending: false });
@@ -77,9 +76,8 @@ export function SpeakerArchive({ eventId }: Props) {
     <Card>
       <CardHeader>
         <CardTitle className="flex items-center gap-2">
-          <Archive className="h-5 w-5" />
-          Redner-Archiv
-          <Badge variant="secondary">{archive.length}</Badge>
+          <History className="h-5 w-5" />
+          Redner*innen-Archiv
         </CardTitle>
       </CardHeader>
       <CardContent>
@@ -91,9 +89,8 @@ export function SpeakerArchive({ eventId }: Props) {
             >
               <div>
                 <p className="font-medium">{entry.participant.name}</p>
-                <p className="text-xs text-muted-foreground flex items-center gap-1">
-                  <Clock className="h-3 w-3" />
-                  {format(new Date(entry.spoke_at), "HH:mm", { locale: de })} Uhr
+                <p className="text-xs text-muted-foreground">
+                  {format(new Date(entry.spoke_at), "HH:mm 'Uhr'", { locale: de })}
                 </p>
               </div>
               <Badge variant="outline">
