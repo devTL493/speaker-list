@@ -4,18 +4,18 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Bell, Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw } from "lucide-react";
+import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users } from "lucide-react";
 
 type Props = {
   eventId: string;
   speakingMode: "normal" | "doppel";
 };
 
-type JoinRequest = {
+type Participant = {
   id: string;
   name: string;
   gender: "male" | "flinta";
-  status: "pending" | "approved" | "rejected";
+  role: "host" | "speaker";
 };
 
 type QueueEntry = {
@@ -32,22 +32,22 @@ type QueueEntry = {
 
 export function HostControls({ eventId, speakingMode }: Props) {
   const { toast } = useToast();
-  const [requests, setRequests] = useState<JoinRequest[]>([]);
+  const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
 
   useEffect(() => {
     if (!eventId) return;
 
     const fetchData = async () => {
-      // Fetch join requests
-      const { data: requestsData } = await supabase
-        .from("join_requests")
+      // Fetch all participants (speakers only, not hosts)
+      const { data: participantsData } = await supabase
+        .from("participants")
         .select("*")
         .eq("event_id", eventId)
-        .eq("status", "pending");
+        .eq("role", "speaker");
 
-      if (requestsData) {
-        setRequests(requestsData);
+      if (participantsData) {
+        setParticipants(participantsData);
       }
 
       // Fetch queue
@@ -71,14 +71,14 @@ export function HostControls({ eventId, speakingMode }: Props) {
     fetchData();
 
     // Subscribe to real-time updates
-    const requestsChannel = supabase
-      .channel(`requests-${eventId}`)
+    const participantsChannel = supabase
+      .channel(`participants-${eventId}`)
       .on(
         "postgres_changes",
         {
           event: "*",
           schema: "public",
-          table: "join_requests",
+          table: "participants",
           filter: `event_id=eq.${eventId}`,
         },
         () => {
@@ -104,61 +104,30 @@ export function HostControls({ eventId, speakingMode }: Props) {
       .subscribe();
 
     return () => {
-      supabase.removeChannel(requestsChannel);
+      supabase.removeChannel(participantsChannel);
       supabase.removeChannel(queueChannel);
     };
   }, [eventId]);
 
-  const handleApproveRequest = async (requestId: string, name: string, gender: "male" | "flinta") => {
-    // Create participant
-    const { data: participant, error: participantError } = await supabase
-      .from("participants")
-      .insert({
-        event_id: eventId,
-        name,
-        gender,
-        role: "speaker",
-      })
-      .select()
-      .single();
+  const handleAddToQueue = async (participantId: string) => {
+    const { error } = await supabase.from("queue_entries").insert({
+      event_id: eventId,
+      participant_id: participantId,
+      position: queue.length + 1,
+    });
 
-    if (participantError) {
+    if (error) {
       toast({
         title: "Fehler",
-        description: "Teilnehmer*in konnte nicht hinzugefügt werden",
+        description: "Konnte nicht zur Redeliste hinzufügen",
         variant: "destructive",
       });
       return;
     }
 
-    // Add to queue
-    await supabase.from("queue_entries").insert({
-      event_id: eventId,
-      participant_id: participant.id,
-      position: queue.length + 1,
-    });
-
-    // Update request status
-    await supabase
-      .from("join_requests")
-      .update({ status: "approved" })
-      .eq("id", requestId);
-
     toast({
       title: "Erfolg",
-      description: `${name} wurde zur Redeliste hinzugefügt`,
-    });
-  };
-
-  const handleRejectRequest = async (requestId: string) => {
-    await supabase
-      .from("join_requests")
-      .update({ status: "rejected" })
-      .eq("id", requestId);
-
-    toast({
-      title: "Anfrage abgelehnt",
-      description: "Die Beitrittsanfrage wurde abgelehnt",
+      description: "Zur Redeliste hinzugefügt",
     });
   };
 
@@ -246,46 +215,39 @@ export function HostControls({ eventId, speakingMode }: Props) {
     });
   };
 
+  // Get participants not in queue (lobby)
+  const participantsInQueue = queue.map((entry) => entry.participant.id);
+  const lobbyParticipants = participants.filter(
+    (p) => !participantsInQueue.includes(p.id)
+  );
+
   return (
     <div className="space-y-4">
-      {requests.length > 0 && (
+      {lobbyParticipants.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <Bell className="h-5 w-5" />
-              Beitrittsanfragen
-              <Badge variant="destructive">{requests.length}</Badge>
+              <Users className="h-5 w-5" />
+              Lobby
+              <Badge variant="secondary">{lobbyParticipants.length}</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {requests.map((request) => (
-              <div key={request.id} className="p-3 bg-accent/50 rounded-lg space-y-2">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="font-medium">{request.name}</p>
-                    <Badge variant="outline" className="text-xs mt-1">
-                      {request.gender === "flinta" ? "FLINTA" : "Männlich"}
-                    </Badge>
-                  </div>
+            {lobbyParticipants.map((participant) => (
+              <div
+                key={participant.id}
+                className="p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors cursor-pointer"
+                onClick={() => handleAddToQueue(participant.id)}
+              >
+                <div>
+                  <p className="font-medium">{participant.name}</p>
+                  <Badge variant="outline" className="text-xs mt-1">
+                    {participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                  </Badge>
                 </div>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="default"
-                    onClick={() => handleApproveRequest(request.id, request.name, request.gender)}
-                    className="flex-1"
-                  >
-                    <Check className="mr-1 h-3 w-3" />
-                    Genehmigen
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => handleRejectRequest(request.id)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
+                <Button size="sm" variant="ghost">
+                  <UserPlus className="h-4 w-4" />
+                </Button>
               </div>
             ))}
           </CardContent>

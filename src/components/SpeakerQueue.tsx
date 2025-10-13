@@ -1,10 +1,8 @@
 import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { useToast } from "@/hooks/use-toast";
-import { Mic, UserPlus, Clock } from "lucide-react";
+import { Mic, Clock } from "lucide-react";
 
 type QueueEntry = {
   id: string;
@@ -31,9 +29,7 @@ type Props = {
 };
 
 export function SpeakerQueue({ eventId, participant }: Props) {
-  const { toast } = useToast();
   const [queue, setQueue] = useState<QueueEntry[]>([]);
-  const [inQueue, setInQueue] = useState(false);
 
   useEffect(() => {
     if (!eventId) return;
@@ -57,12 +53,6 @@ export function SpeakerQueue({ eventId, participant }: Props) {
       }
 
       setQueue(data as any);
-      
-      // Check if current participant is in queue
-      if (participant) {
-        const isInQueue = data.some((entry: any) => entry.participant.id === participant.id);
-        setInQueue(isInQueue);
-      }
     };
 
     fetchQueue();
@@ -87,49 +77,17 @@ export function SpeakerQueue({ eventId, participant }: Props) {
     return () => {
       supabase.removeChannel(channel);
     };
-  }, [eventId, participant]);
-
-  const handleJoinQueue = async () => {
-    if (!participant) return;
-
-    const { error } = await supabase.from("queue_entries").insert({
-      event_id: eventId,
-      participant_id: participant.id,
-      position: queue.length + 1,
-    });
-
-    if (error) {
-      toast({
-        title: "Fehler",
-        description: "Konnte der Redeliste nicht beitreten",
-        variant: "destructive",
-      });
-      return;
-    }
-
-    toast({
-      title: "Erfolg",
-      description: "Sie wurden der Redeliste hinzugefügt",
-    });
-  };
+  }, [eventId]);
 
   const currentSpeaker = queue.find((entry) => entry.is_speaking);
 
   return (
     <Card>
       <CardHeader>
-        <div className="flex justify-between items-center">
-          <CardTitle className="flex items-center gap-2">
-            <Mic className="h-5 w-5" />
-            Redeliste
-          </CardTitle>
-          {participant && !inQueue && (
-            <Button onClick={handleJoinQueue} size="sm">
-              <UserPlus className="mr-2 h-4 w-4" />
-              Zur Liste hinzufügen
-            </Button>
-          )}
-        </div>
+        <CardTitle className="flex items-center gap-2">
+          <Mic className="h-5 w-5" />
+          Redeliste
+        </CardTitle>
       </CardHeader>
       <CardContent className="space-y-3">
         {currentSpeaker && (
