@@ -12,6 +12,7 @@ import { SpeakerQueue } from "@/components/SpeakerQueue";
 import { HostControls } from "@/components/HostControls";
 import { EventSharing } from "@/components/EventSharing";
 import { Navigation } from "@/components/Navigation";
+import { SpeakerArchive } from "@/components/SpeakerArchive";
 
 type Event = {
   id: string;
@@ -175,8 +176,9 @@ export default function Event() {
         </Card>
 
         <div className="grid md:grid-cols-3 gap-6">
-          <div className="md:col-span-2">
+          <div className="md:col-span-2 space-y-6">
             <SpeakerQueue eventId={eventId!} participant={participant} />
+            <SpeakerArchive eventId={eventId!} />
           </div>
           <div className="space-y-4">
             {participant?.role === "host" && (

@@ -2,7 +2,9 @@ import { useEffect, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { Mic, Clock } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/hooks/use-toast";
+import { Mic, Clock, Hand } from "lucide-react";
 
 type QueueEntry = {
   id: string;
@@ -29,7 +31,10 @@ type Props = {
 };
 
 export function SpeakerQueue({ eventId, participant }: Props) {
+  const { toast } = useToast();
   const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const [hasActiveRequest, setHasActiveRequest] = useState(false);
+  const [isInQueue, setIsInQueue] = useState(false);
 
   useEffect(() => {
     if (!eventId) return;
@@ -53,12 +58,35 @@ export function SpeakerQueue({ eventId, participant }: Props) {
       }
 
       setQueue(data as any);
+      
+      // Check if current participant is in queue
+      if (participant) {
+        const inQueue = (data as any[]).some(
+          (entry: QueueEntry) => entry.participant.id === participant.id
+        );
+        setIsInQueue(inQueue);
+      }
+    };
+
+    const checkActiveRequest = async () => {
+      if (!participant) return;
+      
+      const { data } = await supabase
+        .from("speaking_requests")
+        .select("id")
+        .eq("event_id", eventId)
+        .eq("participant_id", participant.id)
+        .eq("status", "pending")
+        .maybeSingle();
+      
+      setHasActiveRequest(!!data);
     };
 
     fetchQueue();
+    checkActiveRequest();
 
     // Subscribe to real-time updates
-    const channel = supabase
+    const queueChannel = supabase
       .channel(`queue-${eventId}`)
       .on(
         "postgres_changes",
@@ -74,20 +102,79 @@ export function SpeakerQueue({ eventId, participant }: Props) {
       )
       .subscribe();
 
+    const requestsChannel = supabase
+      .channel(`requests-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "speaking_requests",
+          filter: `event_id=eq.${eventId}`,
+        },
+        () => {
+          checkActiveRequest();
+        }
+      )
+      .subscribe();
+
     return () => {
-      supabase.removeChannel(channel);
+      supabase.removeChannel(queueChannel);
+      supabase.removeChannel(requestsChannel);
     };
-  }, [eventId]);
+  }, [eventId, participant]);
 
   const currentSpeaker = queue.find((entry) => entry.is_speaking);
+
+  const handleRequestToSpeak = async () => {
+    if (!participant) return;
+
+    const { error } = await supabase
+      .from("speaking_requests")
+      .insert({
+        event_id: eventId,
+        participant_id: participant.id,
+      });
+
+    if (error) {
+      toast({
+        title: "Fehler",
+        description: "Anfrage konnte nicht gesendet werden",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setHasActiveRequest(true);
+    toast({
+      title: "Anfrage gesendet",
+      description: "Der Host wurde über Ihren Redewunsch informiert",
+    });
+  };
+
+  const canRequestToSpeak = participant && 
+    participant.role === "speaker" && 
+    !isInQueue && 
+    !hasActiveRequest;
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Mic className="h-5 w-5" />
-          Redeliste
-        </CardTitle>
+        <div className="flex items-center justify-between">
+          <CardTitle className="flex items-center gap-2">
+            <Mic className="h-5 w-5" />
+            Redeliste
+          </CardTitle>
+          {canRequestToSpeak && (
+            <Button onClick={handleRequestToSpeak} size="sm">
+              <Hand className="mr-2 h-4 w-4" />
+              Redewunsch anmelden
+            </Button>
+          )}
+          {hasActiveRequest && (
+            <Badge variant="secondary">Anfrage gesendet</Badge>
+          )}
+        </div>
       </CardHeader>
       <CardContent className="space-y-3">
         {currentSpeaker && (

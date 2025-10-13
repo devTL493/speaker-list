@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users } from "lucide-react";
+import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users, Hand, X } from "lucide-react";
 
 type Props = {
   eventId: string;
@@ -30,10 +30,20 @@ type QueueEntry = {
   };
 };
 
+type SpeakingRequest = {
+  id: string;
+  participant: {
+    id: string;
+    name: string;
+    gender: "male" | "flinta";
+  };
+};
+
 export function HostControls({ eventId, speakingMode }: Props) {
   const { toast } = useToast();
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const [speakingRequests, setSpeakingRequests] = useState<SpeakingRequest[]>([]);
 
   const fetchData = async () => {
     // Fetch all participants (speakers only, not hosts)
@@ -62,6 +72,20 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     if (queueData) {
       setQueue(queueData as any);
+    }
+
+    // Fetch speaking requests
+    const { data: requestsData } = await supabase
+      .from("speaking_requests")
+      .select(`
+        id,
+        participant:participants(id, name, gender)
+      `)
+      .eq("event_id", eventId)
+      .eq("status", "pending");
+
+    if (requestsData) {
+      setSpeakingRequests(requestsData as any);
     }
   };
 
@@ -103,9 +127,26 @@ export function HostControls({ eventId, speakingMode }: Props) {
       )
       .subscribe();
 
+    const requestsChannel = supabase
+      .channel(`speaking-requests-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "speaking_requests",
+          filter: `event_id=eq.${eventId}`,
+        },
+        () => {
+          fetchData();
+        }
+      )
+      .subscribe();
+
     return () => {
       supabase.removeChannel(participantsChannel);
       supabase.removeChannel(queueChannel);
+      supabase.removeChannel(requestsChannel);
     };
   }, [eventId]);
 
@@ -153,6 +194,16 @@ export function HostControls({ eventId, speakingMode }: Props) {
   };
 
   const handleMarkSpoken = async (entryId: string) => {
+    // Get the entry to archive it
+    const entry = queue.find((e) => e.id === entryId);
+    if (entry) {
+      // Add to archive
+      await supabase.from("speaker_archive").insert({
+        event_id: eventId,
+        participant_id: entry.participant.id,
+      });
+    }
+
     // Remove from queue and return to lobby
     await supabase.from("queue_entries").delete().eq("id", entryId);
     
@@ -218,7 +269,35 @@ export function HostControls({ eventId, speakingMode }: Props) {
     });
   };
 
-  // Get participants not in queue (lobby)
+  const handleApproveRequest = async (requestId: string, participantId: string) => {
+    // Add to queue
+    await handleAddToQueue(participantId);
+    
+    // Delete the request
+    await supabase
+      .from("speaking_requests")
+      .delete()
+      .eq("id", requestId);
+
+    toast({
+      title: "Anfrage genehmigt",
+      description: "Redner*in zur Liste hinzugefügt",
+    });
+  };
+
+  const handleRejectRequest = async (requestId: string) => {
+    await supabase
+      .from("speaking_requests")
+      .delete()
+      .eq("id", requestId);
+
+    toast({
+      title: "Anfrage abgelehnt",
+      description: "Redewunsch wurde abgelehnt",
+    });
+  };
+
+  // Get participants not in queue (lobby) - fixed to properly filter
   const participantsInQueue = queue.map((entry) => entry.participant.id);
   const lobbyParticipants = participants.filter(
     (p) => !participantsInQueue.includes(p.id)
@@ -226,6 +305,49 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
   return (
     <div className="space-y-4">
+      {speakingRequests.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <Hand className="h-5 w-5" />
+              Redewünsche
+              <Badge variant="default">{speakingRequests.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-2">
+            {speakingRequests.map((request) => (
+              <div
+                key={request.id}
+                className="p-3 bg-primary/10 rounded-lg flex justify-between items-center"
+              >
+                <div>
+                  <p className="font-medium">{request.participant.name}</p>
+                  <Badge variant="outline" className="text-xs mt-1">
+                    {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                  </Badge>
+                </div>
+                <div className="flex gap-2">
+                  <Button
+                    size="sm"
+                    variant="default"
+                    onClick={() => handleApproveRequest(request.id, request.participant.id)}
+                  >
+                    <UserPlus className="h-4 w-4" />
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => handleRejectRequest(request.id)}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            ))}
+          </CardContent>
+        </Card>
+      )}
+
       {lobbyParticipants.length > 0 && (
         <Card>
           <CardHeader>
