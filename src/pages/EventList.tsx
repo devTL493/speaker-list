@@ -38,16 +38,16 @@ export default function EventList() {
 
     if (error) {
       toast({
-        title: "Error",
-        description: "Failed to create event",
+        title: "Fehler",
+        description: "Veranstaltung konnte nicht erstellt werden",
         variant: "destructive",
       });
       return;
     }
 
     toast({
-      title: "Success",
-      description: "Event created successfully",
+      title: "Erfolg",
+      description: "Veranstaltung erfolgreich erstellt",
     });
 
     setOpen(false);
@@ -59,58 +59,58 @@ export default function EventList() {
       <div className="max-w-4xl mx-auto">
         <div className="flex justify-between items-center mb-8">
           <div>
-            <h1 className="text-4xl font-bold">Speaker Queue Manager</h1>
+            <h1 className="text-4xl font-bold">Redelisten-Verwaltung</h1>
             <p className="text-muted-foreground mt-2">
-              Manage speaking queues with gender quotas for productive discussions
+              Verwalten Sie Redebeiträge mit Quotierungssystemen für produktive Diskussionen
             </p>
           </div>
           <Dialog open={open} onOpenChange={setOpen}>
             <DialogTrigger asChild>
               <Button size="lg">
                 <Plus className="mr-2 h-5 w-5" />
-                Create Event
+                Veranstaltung erstellen
               </Button>
             </DialogTrigger>
             <DialogContent>
               <DialogHeader>
-                <DialogTitle>Create New Event</DialogTitle>
+                <DialogTitle>Neue Veranstaltung erstellen</DialogTitle>
                 <DialogDescription>
-                  Set up a new speaking queue for your discussion
+                  Richten Sie eine neue Redeliste für Ihre Diskussion ein
                 </DialogDescription>
               </DialogHeader>
               <form onSubmit={handleCreateEvent} className="space-y-4">
                 <div>
-                  <Label htmlFor="title">Event Title *</Label>
+                  <Label htmlFor="title">Veranstaltungstitel *</Label>
                   <Input
                     id="title"
                     required
                     value={formData.title}
                     onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                    placeholder="Climate Action Discussion"
+                    placeholder="Klimaschutz-Diskussion"
                   />
                 </div>
                 <div>
-                  <Label htmlFor="description">Description</Label>
+                  <Label htmlFor="description">Beschreibung</Label>
                   <Textarea
                     id="description"
                     value={formData.description}
                     onChange={(e) => setFormData({ ...formData, description: e.target.value })}
-                    placeholder="Brief description of the discussion topic"
+                    placeholder="Kurze Beschreibung des Diskussionsthemas"
                   />
                 </div>
                 <div>
-                  <Label htmlFor="hostPassword">Host Password *</Label>
+                  <Label htmlFor="hostPassword">Host-Passwort *</Label>
                   <Input
                     id="hostPassword"
                     type="password"
                     required
                     value={formData.hostPassword}
                     onChange={(e) => setFormData({ ...formData, hostPassword: e.target.value })}
-                    placeholder="Set a password for hosts"
+                    placeholder="Passwort für Hosts festlegen"
                   />
                 </div>
                 <div>
-                  <Label htmlFor="speakingMode">Speaking Mode *</Label>
+                  <Label htmlFor="speakingMode">Redemodus *</Label>
                   <Select
                     value={formData.speakingMode}
                     onValueChange={(value: "normal" | "doppel") =>
@@ -121,18 +121,18 @@ export default function EventList() {
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="normal">Normal Quotiert (Alternating Gender)</SelectItem>
-                      <SelectItem value="doppel">Doppel Quotiert (Gender + First-Time Priority)</SelectItem>
+                      <SelectItem value="normal">Normal Quotiert (Wechselndes Geschlecht)</SelectItem>
+                      <SelectItem value="doppel">Doppel Quotiert (Geschlecht + Erstredner*innen-Priorität)</SelectItem>
                     </SelectContent>
                   </Select>
                   <p className="text-xs text-muted-foreground mt-1">
                     {formData.speakingMode === "normal"
-                      ? "FLINTA and male speakers alternate turns"
-                      : "FLINTA first-time speakers prioritized, then male first-time speakers"}
+                      ? "FLINTA und männliche Redner*innen wechseln sich ab"
+                      : "FLINTA Erstredner*innen priorisiert, dann männliche Erstredner"}
                   </p>
                 </div>
                 <Button type="submit" className="w-full">
-                  Create Event
+                  Veranstaltung erstellen
                 </Button>
               </form>
             </DialogContent>
@@ -141,36 +141,36 @@ export default function EventList() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Quick Start Guide</CardTitle>
-            <CardDescription>How to use the speaker queue system</CardDescription>
+            <CardTitle>Schnellstart-Anleitung</CardTitle>
+            <CardDescription>So verwenden Sie das Redelisten-System</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
-              <h3 className="font-semibold mb-2">1. Create an Event</h3>
+              <h3 className="font-semibold mb-2">1. Veranstaltung erstellen</h3>
               <p className="text-sm text-muted-foreground">
-                Click "Create Event" to set up a new discussion with your preferred speaking mode
+                Klicken Sie auf "Veranstaltung erstellen", um eine neue Diskussion mit Ihrem bevorzugten Redemodus einzurichten
               </p>
             </div>
             <div>
-              <h3 className="font-semibold mb-2">2. Join as Host or Speaker</h3>
+              <h3 className="font-semibold mb-2">2. Als Host oder Redner*in beitreten</h3>
               <p className="text-sm text-muted-foreground">
-                Participants select their role and gender. Hosts need the password.
+                Teilnehmende wählen ihre Rolle und ihr Geschlecht. Hosts benötigen das Passwort.
               </p>
             </div>
             <div>
-              <h3 className="font-semibold mb-2">3. Manage the Queue</h3>
+              <h3 className="font-semibold mb-2">3. Redeliste verwalten</h3>
               <p className="text-sm text-muted-foreground">
-                Hosts can reorder, add, or remove speakers. The queue updates in real-time for everyone.
+                Hosts können Redner*innen neu ordnen, hinzufügen oder entfernen. Die Liste wird in Echtzeit für alle aktualisiert.
               </p>
             </div>
             <div>
-              <h3 className="font-semibold mb-2">Speaking Modes</h3>
+              <h3 className="font-semibold mb-2">Redemodi</h3>
               <ul className="text-sm text-muted-foreground space-y-2 ml-4">
                 <li>
-                  <strong>Normal Quotiert:</strong> FLINTA and male speakers alternate
+                  <strong>Normal Quotiert:</strong> FLINTA und männliche Redner*innen wechseln sich ab
                 </li>
                 <li>
-                  <strong>Doppel Quotiert:</strong> FLINTA first-time speakers → Male first-time speakers → FLINTA repeat → Male repeat
+                  <strong>Doppel Quotiert:</strong> FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung → Männliche Wiederholung
                 </li>
               </ul>
             </div>

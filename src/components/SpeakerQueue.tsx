@@ -100,16 +100,16 @@ export function SpeakerQueue({ eventId, participant }: Props) {
 
     if (error) {
       toast({
-        title: "Error",
-        description: "Failed to join queue",
+        title: "Fehler",
+        description: "Konnte der Redeliste nicht beitreten",
         variant: "destructive",
       });
       return;
     }
 
     toast({
-      title: "Success",
-      description: "You've been added to the queue",
+      title: "Erfolg",
+      description: "Sie wurden der Redeliste hinzugefügt",
     });
   };
 
@@ -121,12 +121,12 @@ export function SpeakerQueue({ eventId, participant }: Props) {
         <div className="flex justify-between items-center">
           <CardTitle className="flex items-center gap-2">
             <Mic className="h-5 w-5" />
-            Speaker Queue
+            Redeliste
           </CardTitle>
           {participant && !inQueue && (
             <Button onClick={handleJoinQueue} size="sm">
               <UserPlus className="mr-2 h-4 w-4" />
-              Join Queue
+              Zur Liste hinzufügen
             </Button>
           )}
         </div>
@@ -136,18 +136,18 @@ export function SpeakerQueue({ eventId, participant }: Props) {
           <div className="p-4 bg-primary/10 rounded-lg border-2 border-primary">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-primary">Currently Speaking</p>
+                <p className="text-sm font-medium text-primary">Spricht gerade</p>
                 <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
               </div>
               <Badge variant="default" className="text-sm">
-                {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Male"}
+                {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
               </Badge>
             </div>
           </div>
         )}
 
         <div className="space-y-2">
-          <p className="text-sm font-medium text-muted-foreground">Up Next</p>
+          <p className="text-sm font-medium text-muted-foreground">Als Nächstes</p>
           {queue
             .filter((entry) => !entry.is_speaking)
             .map((entry, index) => (
@@ -164,19 +164,19 @@ export function SpeakerQueue({ eventId, participant }: Props) {
                     {entry.has_spoken && (
                       <p className="text-xs text-muted-foreground flex items-center gap-1">
                         <Clock className="h-3 w-3" />
-                        Has spoken
+                        Hat gesprochen
                       </p>
                     )}
                   </div>
                 </div>
                 <Badge variant="outline">
-                  {entry.participant.gender === "flinta" ? "FLINTA" : "Male"}
+                  {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                 </Badge>
               </div>
             ))}
           {queue.filter((e) => !e.is_speaking).length === 0 && (
             <p className="text-sm text-muted-foreground text-center py-8">
-              No one in queue
+              Niemand in der Redeliste
             </p>
           )}
         </div>

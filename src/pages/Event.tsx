@@ -51,8 +51,8 @@ export default function Event() {
 
       if (error) {
         toast({
-          title: "Error",
-          description: "Event not found",
+          title: "Fehler",
+          description: "Veranstaltung nicht gefunden",
           variant: "destructive",
         });
         return;
@@ -72,8 +72,8 @@ export default function Event() {
     // Verify host password if joining as host
     if (joinForm.role === "host" && joinForm.password !== event.host_password) {
       toast({
-        title: "Error",
-        description: "Incorrect host password",
+        title: "Fehler",
+        description: "Falsches Host-Passwort",
         variant: "destructive",
       });
       return;
@@ -92,10 +92,10 @@ export default function Event() {
 
     if (error) {
       toast({
-        title: "Error",
+        title: "Fehler",
         description: error.message.includes("duplicate")
-          ? "This name is already taken for this event"
-          : "Failed to join event",
+          ? "Dieser Name ist bereits vergeben"
+          : "Beitritt zur Veranstaltung fehlgeschlagen",
         variant: "destructive",
       });
       return;
@@ -104,15 +104,15 @@ export default function Event() {
     setParticipant(data);
     setShowJoinDialog(false);
     toast({
-      title: "Success",
-      description: `Joined as ${joinForm.role}`,
+      title: "Erfolg",
+      description: `Beigetreten als ${joinForm.role === "host" ? "Host" : "Redner*in"}`,
     });
   };
 
   if (!event) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
-        <p className="text-muted-foreground">Loading event...</p>
+        <p className="text-muted-foreground">Veranstaltung wird geladen...</p>
       </div>
     );
   }
@@ -154,22 +154,22 @@ export default function Event() {
       <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Join Event</DialogTitle>
-            <DialogDescription>Enter your details to join the discussion</DialogDescription>
+            <DialogTitle>Veranstaltung beitreten</DialogTitle>
+            <DialogDescription>Geben Sie Ihre Details ein, um an der Diskussion teilzunehmen</DialogDescription>
           </DialogHeader>
           <form onSubmit={handleJoin} className="space-y-4">
             <div>
-              <Label htmlFor="name">Your Name *</Label>
+              <Label htmlFor="name">Ihr Name *</Label>
               <Input
                 id="name"
                 required
                 value={joinForm.name}
                 onChange={(e) => setJoinForm({ ...joinForm, name: e.target.value })}
-                placeholder="Enter your name"
+                placeholder="Geben Sie Ihren Namen ein"
               />
             </div>
             <div>
-              <Label htmlFor="role">Role *</Label>
+              <Label htmlFor="role">Rolle *</Label>
               <Select
                 value={joinForm.role}
                 onValueChange={(value: "host" | "speaker") => setJoinForm({ ...joinForm, role: value })}
@@ -178,26 +178,26 @@ export default function Event() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="speaker">Speaker</SelectItem>
+                  <SelectItem value="speaker">Redner*in</SelectItem>
                   <SelectItem value="host">Host</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             {joinForm.role === "host" && (
               <div>
-                <Label htmlFor="password">Host Password *</Label>
+                <Label htmlFor="password">Host-Passwort *</Label>
                 <Input
                   id="password"
                   type="password"
                   required
                   value={joinForm.password}
                   onChange={(e) => setJoinForm({ ...joinForm, password: e.target.value })}
-                  placeholder="Enter host password"
+                  placeholder="Host-Passwort eingeben"
                 />
               </div>
             )}
             <div>
-              <Label htmlFor="gender">Gender *</Label>
+              <Label htmlFor="gender">Geschlecht *</Label>
               <Select
                 value={joinForm.gender}
                 onValueChange={(value: "male" | "flinta") => setJoinForm({ ...joinForm, gender: value })}
@@ -207,15 +207,15 @@ export default function Event() {
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem value="flinta">FLINTA</SelectItem>
-                  <SelectItem value="male">Male</SelectItem>
+                  <SelectItem value="male">Männlich</SelectItem>
                 </SelectContent>
               </Select>
               <p className="text-xs text-muted-foreground mt-1">
-                FLINTA: Women, Lesbian, Inter, Non-binary, Trans, Agender persons
+                FLINTA: Frauen, Lesben, Inter, Nicht-binäre, Trans, Agender Personen
               </p>
             </div>
             <Button type="submit" className="w-full">
-              Join Event
+              Veranstaltung beitreten
             </Button>
           </form>
         </DialogContent>

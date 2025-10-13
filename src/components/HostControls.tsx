@@ -124,8 +124,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     if (participantError) {
       toast({
-        title: "Error",
-        description: "Failed to add participant",
+        title: "Fehler",
+        description: "Teilnehmer*in konnte nicht hinzugefügt werden",
         variant: "destructive",
       });
       return;
@@ -145,8 +145,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
       .eq("id", requestId);
 
     toast({
-      title: "Success",
-      description: `${name} has been added to the queue`,
+      title: "Erfolg",
+      description: `${name} wurde zur Redeliste hinzugefügt`,
     });
   };
 
@@ -157,8 +157,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
       .eq("id", requestId);
 
     toast({
-      title: "Request Rejected",
-      description: "The join request has been rejected",
+      title: "Anfrage abgelehnt",
+      description: "Die Beitrittsanfrage wurde abgelehnt",
     });
   };
 
@@ -176,8 +176,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
       .eq("id", entryId);
 
     toast({
-      title: "Speaker Active",
-      description: "The speaker is now active",
+      title: "Redner*in aktiv",
+      description: "Der/Die Redner*in ist jetzt aktiv",
     });
   };
 
@@ -188,8 +188,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
       .eq("id", entryId);
 
     toast({
-      title: "Marked as Spoken",
-      description: "The speaker has been marked as having spoken",
+      title: "Als gesprochen markiert",
+      description: "Der/Die Redner*in wurde als gesprochen markiert",
     });
   };
 
@@ -200,8 +200,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
     await supabase.rpc("reorder_queue", { p_event_id: eventId });
 
     toast({
-      title: "Removed from Queue",
-      description: "The speaker has been removed from the queue",
+      title: "Aus der Liste entfernt",
+      description: "Der/Die Redner*in wurde aus der Redeliste entfernt",
     });
   };
 
@@ -241,8 +241,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
     await supabase.rpc("reorder_queue", { p_event_id: eventId });
 
     toast({
-      title: "Queue Reordered",
-      description: `Queue reordered according to ${speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert mode`,
+      title: "Redeliste neu sortiert",
+      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert neu sortiert`,
     });
   };
 
@@ -253,7 +253,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
               <Bell className="h-5 w-5" />
-              Join Requests
+              Beitrittsanfragen
               <Badge variant="destructive">{requests.length}</Badge>
             </CardTitle>
           </CardHeader>
@@ -264,7 +264,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
                   <div>
                     <p className="font-medium">{request.name}</p>
                     <Badge variant="outline" className="text-xs mt-1">
-                      {request.gender === "flinta" ? "FLINTA" : "Male"}
+                      {request.gender === "flinta" ? "FLINTA" : "Männlich"}
                     </Badge>
                   </div>
                 </div>
@@ -276,7 +276,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
                     className="flex-1"
                   >
                     <Check className="mr-1 h-3 w-3" />
-                    Approve
+                    Genehmigen
                   </Button>
                   <Button
                     size="sm"
@@ -294,12 +294,12 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
       <Card>
         <CardHeader>
-          <CardTitle className="text-lg">Queue Controls</CardTitle>
+          <CardTitle className="text-lg">Listensteuerung</CardTitle>
         </CardHeader>
         <CardContent className="space-y-3">
           <Button onClick={handleReorderByMode} variant="outline" className="w-full">
             <RefreshCw className="mr-2 h-4 w-4" />
-            Reorder by {speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert
+            Neu sortieren nach {speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert
           </Button>
 
           <div className="space-y-2">
@@ -310,16 +310,16 @@ export function HostControls({ eventId, speakingMode }: Props) {
                     <p className="font-medium text-sm">{entry.participant.name}</p>
                     <div className="flex gap-1 mt-1">
                       <Badge variant="outline" className="text-xs">
-                        {entry.participant.gender === "flinta" ? "FLINTA" : "Male"}
+                        {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                       </Badge>
                       {entry.is_speaking && (
                         <Badge variant="default" className="text-xs">
-                          Speaking
+                          Spricht
                         </Badge>
                       )}
                       {entry.has_spoken && (
                         <Badge variant="secondary" className="text-xs">
-                          Spoken
+                          Gesprochen
                         </Badge>
                       )}
                     </div>
@@ -352,7 +352,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
                       className="flex-1"
                     >
                       <Play className="mr-1 h-3 w-3" />
-                      Start
+                      Starten
                     </Button>
                   )}
                   {entry.is_speaking && (
@@ -363,7 +363,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
                       className="flex-1"
                     >
                       <Check className="mr-1 h-3 w-3" />
-                      Done
+                      Fertig
                     </Button>
                   )}
                   <Button
