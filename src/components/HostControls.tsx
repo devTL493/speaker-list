@@ -347,48 +347,49 @@ export function HostControls({ eventId, speakingMode }: Props) {
       <CardHeader>
         <CardTitle className="text-lg">Host-Steuerung</CardTitle>
       </CardHeader>
-      <CardContent>
+      <CardContent className="px-3 sm:px-6">
         <Tabs defaultValue="queue" className="w-full">
-          <TabsList className="grid w-full grid-cols-4">
-            <TabsTrigger value="queue">
-              Redeliste
+          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 gap-1 h-auto">
+            <TabsTrigger value="queue" className="flex-col sm:flex-row gap-1 py-2">
+              <span className="text-xs sm:text-sm">Redeliste</span>
               {queue.length > 0 && (
-                <Badge variant="secondary" className="ml-2">{queue.length}</Badge>
+                <Badge variant="secondary" className="text-xs">{queue.length}</Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="lobby">
-              Lobby
+            <TabsTrigger value="lobby" className="flex-col sm:flex-row gap-1 py-2">
+              <span className="text-xs sm:text-sm">Lobby</span>
               {lobbyParticipants.length > 0 && (
-                <Badge variant="secondary" className="ml-2">{lobbyParticipants.length}</Badge>
+                <Badge variant="secondary" className="text-xs">{lobbyParticipants.length}</Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="requests">
-              Anfragen
+            <TabsTrigger value="requests" className="flex-col sm:flex-row gap-1 py-2">
+              <span className="text-xs sm:text-sm">Anfragen</span>
               {requests.length > 0 && (
-                <Badge variant="default" className="ml-2">{requests.length}</Badge>
+                <Badge variant="default" className="text-xs">{requests.length}</Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="archive">
-              Archiv
+            <TabsTrigger value="archive" className="flex-col sm:flex-row gap-1 py-2">
+              <span className="text-xs sm:text-sm">Archiv</span>
               {archive.length > 0 && (
-                <Badge variant="secondary" className="ml-2">{archive.length}</Badge>
+                <Badge variant="secondary" className="text-xs">{archive.length}</Badge>
               )}
             </TabsTrigger>
           </TabsList>
 
           <TabsContent value="queue" className="space-y-3 mt-4">
-            <Button onClick={handleReorderByMode} variant="outline" className="w-full">
-              <RefreshCw className="mr-2 h-4 w-4" />
-              Neu sortieren nach {speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert
+            <Button onClick={handleReorderByMode} variant="outline" className="w-full text-xs sm:text-sm">
+              <RefreshCw className="mr-2 h-3 w-3 sm:h-4 sm:w-4" />
+              <span className="hidden sm:inline">Neu sortieren nach {speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert</span>
+              <span className="sm:hidden">Neu sortieren</span>
             </Button>
 
             <div className="space-y-2">
               {queue.map((entry, index) => (
-                <div key={entry.id} className="p-3 bg-accent/50 rounded-lg space-y-2">
-                  <div className="flex justify-between items-start">
-                    <div>
+                <div key={entry.id} className="p-2 sm:p-3 bg-accent/50 rounded-lg space-y-2">
+                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
+                    <div className="flex-1">
                       <p className="font-medium text-sm">{entry.participant.name}</p>
-                      <div className="flex gap-1 mt-1">
+                      <div className="flex gap-1 mt-1 flex-wrap">
                         <Badge variant="outline" className="text-xs">
                           {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                         </Badge>
@@ -399,12 +400,13 @@ export function HostControls({ eventId, speakingMode }: Props) {
                         )}
                       </div>
                     </div>
-                    <div className="flex gap-1">
+                    <div className="flex gap-1 self-end sm:self-start">
                       <Button
                         size="sm"
                         variant="ghost"
                         onClick={() => handleMoveUp(entry)}
                         disabled={index === 0}
+                        className="h-8 w-8 p-0"
                       >
                         <ArrowUp className="h-3 w-3" />
                       </Button>
@@ -413,18 +415,19 @@ export function HostControls({ eventId, speakingMode }: Props) {
                         variant="ghost"
                         onClick={() => handleMoveDown(entry)}
                         disabled={index === queue.length - 1}
+                        className="h-8 w-8 p-0"
                       >
                         <ArrowDown className="h-3 w-3" />
                       </Button>
                     </div>
                   </div>
-                  <div className="flex gap-2">
+                  <div className="flex gap-2 flex-col sm:flex-row">
                     {!entry.is_speaking && (
                       <Button
                         size="sm"
                         variant="default"
                         onClick={() => handleStartSpeaking(entry.id)}
-                        className="flex-1"
+                        className="flex-1 text-xs sm:text-sm"
                       >
                         <Play className="mr-1 h-3 w-3" />
                         Starten
@@ -435,7 +438,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
                         size="sm"
                         variant="secondary"
                         onClick={() => handleMarkSpoken(entry.id, entry.participant.id)}
-                        className="flex-1"
+                        className="flex-1 text-xs sm:text-sm"
                       >
                         <Check className="mr-1 h-3 w-3" />
                         Fertig
@@ -445,8 +448,10 @@ export function HostControls({ eventId, speakingMode }: Props) {
                       size="sm"
                       variant="destructive"
                       onClick={() => handleRemoveFromQueue(entry.id)}
+                      className="sm:w-auto text-xs sm:text-sm"
                     >
-                      <Trash2 className="h-3 w-3" />
+                      <Trash2 className="h-3 w-3 sm:mr-1" />
+                      <span className="sm:inline hidden">Entfernen</span>
                     </Button>
                   </div>
                 </div>
@@ -463,16 +468,16 @@ export function HostControls({ eventId, speakingMode }: Props) {
             {lobbyParticipants.map((participant) => (
               <div
                 key={participant.id}
-                className="p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors cursor-pointer"
+                className="p-2 sm:p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors cursor-pointer"
                 onClick={() => handleAddToQueue(participant.id)}
               >
                 <div>
-                  <p className="font-medium">{participant.name}</p>
+                  <p className="font-medium text-sm">{participant.name}</p>
                   <Badge variant="outline" className="text-xs mt-1">
                     {participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                   </Badge>
                 </div>
-                <Button size="sm" variant="ghost">
+                <Button size="sm" variant="ghost" className="h-8 w-8 p-0">
                   <UserPlus className="h-4 w-4" />
                 </Button>
               </div>
@@ -488,10 +493,10 @@ export function HostControls({ eventId, speakingMode }: Props) {
             {requests.map((request) => (
               <div
                 key={request.id}
-                className="p-3 bg-primary/10 rounded-lg flex justify-between items-center"
+                className="p-2 sm:p-3 bg-primary/10 rounded-lg flex flex-col sm:flex-row justify-between gap-2 sm:items-center"
               >
                 <div>
-                  <p className="font-medium">{request.participant.name}</p>
+                  <p className="font-medium text-sm">{request.participant.name}</p>
                   <Badge variant="outline" className="text-xs mt-1">
                     {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                   </Badge>
@@ -501,15 +506,19 @@ export function HostControls({ eventId, speakingMode }: Props) {
                     size="sm"
                     variant="default"
                     onClick={() => handleApproveRequest(request.id, request.participant.id)}
+                    className="flex-1 sm:flex-none text-xs sm:text-sm"
                   >
-                    <UserCheck className="h-4 w-4" />
+                    <UserCheck className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
+                    <span className="sm:inline hidden">Akzeptieren</span>
                   </Button>
                   <Button
                     size="sm"
                     variant="destructive"
                     onClick={() => handleRejectRequest(request.id)}
+                    className="flex-1 sm:flex-none text-xs sm:text-sm"
                   >
-                    <UserX className="h-4 w-4" />
+                    <UserX className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
+                    <span className="sm:inline hidden">Ablehnen</span>
                   </Button>
                 </div>
               </div>
@@ -522,18 +531,26 @@ export function HostControls({ eventId, speakingMode }: Props) {
           </TabsContent>
 
           <TabsContent value="archive" className="space-y-2 mt-4">
-            {archive.map((entry, index) => (
+            {archive.map((entry) => (
               <div
                 key={entry.id}
-                className="flex items-center justify-between p-2 bg-accent/30 rounded text-sm"
+                className="p-2 sm:p-3 bg-muted/50 rounded-lg"
               >
-                <div className="flex items-center gap-2">
-                  <span className="text-muted-foreground">#{index + 1}</span>
-                  <span className="font-medium">{entry.participant.name}</span>
+                <div className="flex flex-col sm:flex-row sm:justify-between gap-2 sm:items-start">
+                  <div>
+                    <p className="font-medium text-sm">{entry.participant.name}</p>
+                    <Badge variant="outline" className="text-xs mt-1">
+                      {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <History className="h-3 w-3" />
+                    {new Date(entry.spoke_at).toLocaleTimeString("de-DE", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </div>
                 </div>
-                <Badge variant="outline" className="text-xs">
-                  {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                </Badge>
               </div>
             ))}
             {archive.length === 0 && (
