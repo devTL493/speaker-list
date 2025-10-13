@@ -3,8 +3,9 @@ import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users, UserCheck, UserX } from "lucide-react";
+import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users, UserCheck, UserX, History } from "lucide-react";
 
 type Props = {
   eventId: string;
@@ -39,11 +40,21 @@ type SpeakingRequest = {
   };
 };
 
+type ArchiveEntry = {
+  id: string;
+  participant: {
+    name: string;
+    gender: "male" | "flinta";
+  };
+  spoke_at: string;
+};
+
 export function HostControls({ eventId, speakingMode }: Props) {
   const { toast } = useToast();
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [requests, setRequests] = useState<SpeakingRequest[]>([]);
+  const [archive, setArchive] = useState<ArchiveEntry[]>([]);
 
   const fetchData = async () => {
     // Fetch all participants (speakers only, not hosts)
@@ -86,6 +97,21 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     if (requestsData) {
       setRequests(requestsData as any);
+    }
+
+    // Fetch speaker archive
+    const { data: archiveData } = await supabase
+      .from("speaker_archive")
+      .select(`
+        id,
+        spoke_at,
+        participant:participants(name, gender)
+      `)
+      .eq("event_id", eventId)
+      .order("spoke_at", { ascending: false });
+
+    if (archiveData) {
+      setArchive(archiveData as any);
     }
   };
 
@@ -143,10 +169,27 @@ export function HostControls({ eventId, speakingMode }: Props) {
       )
       .subscribe();
 
+    const archiveChannel = supabase
+      .channel(`archive-host-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "speaker_archive",
+          filter: `event_id=eq.${eventId}`,
+        },
+        () => {
+          fetchData();
+        }
+      )
+      .subscribe();
+
     return () => {
       supabase.removeChannel(participantsChannel);
       supabase.removeChannel(queueChannel);
       supabase.removeChannel(requestsChannel);
+      supabase.removeChannel(archiveChannel);
     };
   }, [eventId]);
 
@@ -300,17 +343,148 @@ export function HostControls({ eventId, speakingMode }: Props) {
   );
 
   return (
-    <div className="space-y-4">
-      {requests.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <UserCheck className="h-5 w-5" />
-              Redewünsche
-              <Badge variant="default">{requests.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
+    <Card>
+      <CardHeader>
+        <CardTitle className="text-lg">Host-Steuerung</CardTitle>
+      </CardHeader>
+      <CardContent>
+        <Tabs defaultValue="queue" className="w-full">
+          <TabsList className="grid w-full grid-cols-4">
+            <TabsTrigger value="queue">
+              Redeliste
+              {queue.length > 0 && (
+                <Badge variant="secondary" className="ml-2">{queue.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="lobby">
+              Lobby
+              {lobbyParticipants.length > 0 && (
+                <Badge variant="secondary" className="ml-2">{lobbyParticipants.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="requests">
+              Anfragen
+              {requests.length > 0 && (
+                <Badge variant="default" className="ml-2">{requests.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="archive">
+              Archiv
+              {archive.length > 0 && (
+                <Badge variant="secondary" className="ml-2">{archive.length}</Badge>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="queue" className="space-y-3 mt-4">
+            <Button onClick={handleReorderByMode} variant="outline" className="w-full">
+              <RefreshCw className="mr-2 h-4 w-4" />
+              Neu sortieren nach {speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert
+            </Button>
+
+            <div className="space-y-2">
+              {queue.map((entry, index) => (
+                <div key={entry.id} className="p-3 bg-accent/50 rounded-lg space-y-2">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <p className="font-medium text-sm">{entry.participant.name}</p>
+                      <div className="flex gap-1 mt-1">
+                        <Badge variant="outline" className="text-xs">
+                          {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                        </Badge>
+                        {entry.is_speaking && (
+                          <Badge variant="default" className="text-xs">
+                            Spricht
+                          </Badge>
+                        )}
+                      </div>
+                    </div>
+                    <div className="flex gap-1">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleMoveUp(entry)}
+                        disabled={index === 0}
+                      >
+                        <ArrowUp className="h-3 w-3" />
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        onClick={() => handleMoveDown(entry)}
+                        disabled={index === queue.length - 1}
+                      >
+                        <ArrowDown className="h-3 w-3" />
+                      </Button>
+                    </div>
+                  </div>
+                  <div className="flex gap-2">
+                    {!entry.is_speaking && (
+                      <Button
+                        size="sm"
+                        variant="default"
+                        onClick={() => handleStartSpeaking(entry.id)}
+                        className="flex-1"
+                      >
+                        <Play className="mr-1 h-3 w-3" />
+                        Starten
+                      </Button>
+                    )}
+                    {entry.is_speaking && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleMarkSpoken(entry.id, entry.participant.id)}
+                        className="flex-1"
+                      >
+                        <Check className="mr-1 h-3 w-3" />
+                        Fertig
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => handleRemoveFromQueue(entry.id)}
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </Button>
+                  </div>
+                </div>
+              ))}
+              {queue.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-8">
+                  Keine Redner*innen in der Liste
+                </p>
+              )}
+            </div>
+          </TabsContent>
+
+          <TabsContent value="lobby" className="space-y-2 mt-4">
+            {lobbyParticipants.map((participant) => (
+              <div
+                key={participant.id}
+                className="p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors cursor-pointer"
+                onClick={() => handleAddToQueue(participant.id)}
+              >
+                <div>
+                  <p className="font-medium">{participant.name}</p>
+                  <Badge variant="outline" className="text-xs mt-1">
+                    {participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                  </Badge>
+                </div>
+                <Button size="sm" variant="ghost">
+                  <UserPlus className="h-4 w-4" />
+                </Button>
+              </div>
+            ))}
+            {lobbyParticipants.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                Alle Teilnehmer*innen sind in der Redeliste
+              </p>
+            )}
+          </TabsContent>
+
+          <TabsContent value="requests" className="space-y-2 mt-4">
             {requests.map((request) => (
               <div
                 key={request.id}
@@ -340,128 +514,36 @@ export function HostControls({ eventId, speakingMode }: Props) {
                 </div>
               </div>
             ))}
-          </CardContent>
-        </Card>
-      )}
+            {requests.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                Keine offenen Redewünsche
+              </p>
+            )}
+          </TabsContent>
 
-      {lobbyParticipants.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <Users className="h-5 w-5" />
-              Lobby
-              <Badge variant="secondary">{lobbyParticipants.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-2">
-            {lobbyParticipants.map((participant) => (
+          <TabsContent value="archive" className="space-y-2 mt-4">
+            {archive.map((entry, index) => (
               <div
-                key={participant.id}
-                className="p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors cursor-pointer"
-                onClick={() => handleAddToQueue(participant.id)}
+                key={entry.id}
+                className="flex items-center justify-between p-2 bg-accent/30 rounded text-sm"
               >
-                <div>
-                  <p className="font-medium">{participant.name}</p>
-                  <Badge variant="outline" className="text-xs mt-1">
-                    {participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                  </Badge>
+                <div className="flex items-center gap-2">
+                  <span className="text-muted-foreground">#{index + 1}</span>
+                  <span className="font-medium">{entry.participant.name}</span>
                 </div>
-                <Button size="sm" variant="ghost">
-                  <UserPlus className="h-4 w-4" />
-                </Button>
+                <Badge variant="outline" className="text-xs">
+                  {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                </Badge>
               </div>
             ))}
-          </CardContent>
-        </Card>
-      )}
-
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-lg">Listensteuerung</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          <Button onClick={handleReorderByMode} variant="outline" className="w-full">
-            <RefreshCw className="mr-2 h-4 w-4" />
-            Neu sortieren nach {speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert
-          </Button>
-
-          <div className="space-y-2">
-            {queue.map((entry, index) => (
-              <div key={entry.id} className="p-3 bg-accent/50 rounded-lg space-y-2">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <p className="font-medium text-sm">{entry.participant.name}</p>
-                    <div className="flex gap-1 mt-1">
-                      <Badge variant="outline" className="text-xs">
-                        {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                      </Badge>
-                      {entry.is_speaking && (
-                        <Badge variant="default" className="text-xs">
-                          Spricht
-                        </Badge>
-                      )}
-                      {entry.has_spoken && (
-                        <Badge variant="secondary" className="text-xs">
-                          Gesprochen
-                        </Badge>
-                      )}
-                    </div>
-                  </div>
-                  <div className="flex gap-1">
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleMoveUp(entry)}
-                      disabled={index === 0}
-                    >
-                      <ArrowUp className="h-3 w-3" />
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => handleMoveDown(entry)}
-                      disabled={index === queue.length - 1}
-                    >
-                      <ArrowDown className="h-3 w-3" />
-                    </Button>
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  {!entry.is_speaking && !entry.has_spoken && (
-                    <Button
-                      size="sm"
-                      variant="default"
-                      onClick={() => handleStartSpeaking(entry.id)}
-                      className="flex-1"
-                    >
-                      <Play className="mr-1 h-3 w-3" />
-                      Starten
-                    </Button>
-                  )}
-                  {entry.is_speaking && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleMarkSpoken(entry.id, entry.participant.id)}
-                      className="flex-1"
-                    >
-                      <Check className="mr-1 h-3 w-3" />
-                      Fertig
-                    </Button>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => handleRemoveFromQueue(entry.id)}
-                  >
-                    <Trash2 className="h-3 w-3" />
-                  </Button>
-                </div>
-              </div>
-            ))}
-          </div>
-        </CardContent>
-      </Card>
-    </div>
+            {archive.length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                Noch keine Redner*innen im Archiv
+              </p>
+            )}
+          </TabsContent>
+        </Tabs>
+      </CardContent>
+    </Card>
   );
 }

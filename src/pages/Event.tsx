@@ -175,17 +175,16 @@ export default function Event() {
           </CardHeader>
         </Card>
 
-        <div className="grid md:grid-cols-3 gap-6">
-          <div className="md:col-span-2 space-y-6">
+        <div className="grid md:grid-cols-2 gap-6">
+          <div>
             <SpeakerQueue eventId={eventId!} participant={participant} />
-            <SpeakerArchive eventId={eventId!} />
           </div>
-          <div className="space-y-4">
+          <div>
             {participant?.role === "host" && (
-              <>
+              <div className="space-y-4">
                 <EventSharing eventId={eventId!} />
                 <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
-              </>
+              </div>
             )}
           </div>
         </div>
