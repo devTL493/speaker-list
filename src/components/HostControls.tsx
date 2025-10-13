@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
-import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users, UserCheck, UserX, History } from "lucide-react";
+import { UserPlus, UserCheck, UserX } from "lucide-react";
 
 type Props = {
   eventId: string;
@@ -40,21 +40,11 @@ type SpeakingRequest = {
   };
 };
 
-type ArchiveEntry = {
-  id: string;
-  participant: {
-    name: string;
-    gender: "male" | "flinta";
-  };
-  spoke_at: string;
-};
-
 export function HostControls({ eventId, speakingMode }: Props) {
   const { toast } = useToast();
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [requests, setRequests] = useState<SpeakingRequest[]>([]);
-  const [archive, setArchive] = useState<ArchiveEntry[]>([]);
 
   const fetchData = async () => {
     // Fetch all participants (speakers only, not hosts)
@@ -97,21 +87,6 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     if (requestsData) {
       setRequests(requestsData as any);
-    }
-
-    // Fetch speaker archive
-    const { data: archiveData } = await supabase
-      .from("speaker_archive")
-      .select(`
-        id,
-        spoke_at,
-        participant:participants(name, gender)
-      `)
-      .eq("event_id", eventId)
-      .order("spoke_at", { ascending: false });
-
-    if (archiveData) {
-      setArchive(archiveData as any);
     }
   };
 
@@ -169,27 +144,10 @@ export function HostControls({ eventId, speakingMode }: Props) {
       )
       .subscribe();
 
-    const archiveChannel = supabase
-      .channel(`archive-host-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "speaker_archive",
-          filter: `event_id=eq.${eventId}`,
-        },
-        () => {
-          fetchData();
-        }
-      )
-      .subscribe();
-
     return () => {
       supabase.removeChannel(participantsChannel);
       supabase.removeChannel(queueChannel);
       supabase.removeChannel(requestsChannel);
-      supabase.removeChannel(archiveChannel);
     };
   }, [eventId]);
 
@@ -245,97 +203,6 @@ export function HostControls({ eventId, speakingMode }: Props) {
     });
   };
 
-  const handleStartSpeaking = async (entryId: string) => {
-    // Mark all others as not speaking
-    await supabase
-      .from("queue_entries")
-      .update({ is_speaking: false })
-      .eq("event_id", eventId);
-
-    // Mark this one as speaking
-    await supabase
-      .from("queue_entries")
-      .update({ is_speaking: true })
-      .eq("id", entryId);
-
-    toast({
-      title: "Redner*in aktiv",
-      description: "Der/Die Redner*in ist jetzt aktiv",
-    });
-  };
-
-  const handleMarkSpoken = async (entryId: string, participantId: string) => {
-    // Add to archive
-    await supabase.from("speaker_archive").insert({
-      event_id: eventId,
-      participant_id: participantId,
-    });
-
-    // Remove from queue and return to lobby
-    await supabase.from("queue_entries").delete().eq("id", entryId);
-    
-    // Reorder remaining entries
-    await supabase.rpc("reorder_queue", { p_event_id: eventId });
-
-    toast({
-      title: "Als gesprochen markiert",
-      description: "Der/Die Redner*in kann jetzt erneut hinzugefügt werden",
-    });
-  };
-
-  const handleRemoveFromQueue = async (entryId: string) => {
-    await supabase.from("queue_entries").delete().eq("id", entryId);
-
-    // Reorder remaining entries
-    await supabase.rpc("reorder_queue", { p_event_id: eventId });
-
-    toast({
-      title: "Aus der Liste entfernt",
-      description: "Der/Die Redner*in wurde aus der Redeliste entfernt",
-    });
-  };
-
-  const handleMoveUp = async (entry: QueueEntry) => {
-    if (entry.position <= 1) return;
-
-    const prevEntry = queue.find((e) => e.position === entry.position - 1);
-    if (!prevEntry) return;
-
-    await supabase
-      .from("queue_entries")
-      .update({ position: entry.position })
-      .eq("id", prevEntry.id);
-
-    await supabase
-      .from("queue_entries")
-      .update({ position: entry.position - 1 })
-      .eq("id", entry.id);
-  };
-
-  const handleMoveDown = async (entry: QueueEntry) => {
-    const nextEntry = queue.find((e) => e.position === entry.position + 1);
-    if (!nextEntry) return;
-
-    await supabase
-      .from("queue_entries")
-      .update({ position: entry.position })
-      .eq("id", nextEntry.id);
-
-    await supabase
-      .from("queue_entries")
-      .update({ position: entry.position + 1 })
-      .eq("id", entry.id);
-  };
-
-  const handleReorderByMode = async () => {
-    await supabase.rpc("reorder_queue", { p_event_id: eventId });
-
-    toast({
-      title: "Redeliste neu sortiert",
-      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert neu sortiert`,
-    });
-  };
-
   // Get participants not in queue (lobby)
   const participantsInQueue = queue.map((entry) => entry.participant.id);
   const lobbyParticipants = participants.filter(
@@ -348,14 +215,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
         <CardTitle className="text-lg">Host-Steuerung</CardTitle>
       </CardHeader>
       <CardContent className="px-3 sm:px-6">
-        <Tabs defaultValue="queue" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 sm:grid-cols-4 gap-1 h-auto">
-            <TabsTrigger value="queue" className="flex-col sm:flex-row gap-1 py-2">
-              <span className="text-xs sm:text-sm">Redeliste</span>
-              {queue.length > 0 && (
-                <Badge variant="secondary" className="text-xs">{queue.length}</Badge>
-              )}
-            </TabsTrigger>
+        <Tabs defaultValue="lobby" className="w-full">
+          <TabsList className="grid w-full grid-cols-2 gap-1 h-auto">
             <TabsTrigger value="lobby" className="flex-col sm:flex-row gap-1 py-2">
               <span className="text-xs sm:text-sm">Lobby</span>
               {lobbyParticipants.length > 0 && (
@@ -368,101 +229,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
                 <Badge variant="default" className="text-xs">{requests.length}</Badge>
               )}
             </TabsTrigger>
-            <TabsTrigger value="archive" className="flex-col sm:flex-row gap-1 py-2">
-              <span className="text-xs sm:text-sm">Archiv</span>
-              {archive.length > 0 && (
-                <Badge variant="secondary" className="text-xs">{archive.length}</Badge>
-              )}
-            </TabsTrigger>
           </TabsList>
 
-          <TabsContent value="queue" className="space-y-3 mt-4">
-            <Button onClick={handleReorderByMode} variant="outline" className="w-full text-xs sm:text-sm">
-              <RefreshCw className="mr-2 h-3 w-3 sm:h-4 sm:w-4" />
-              <span className="hidden sm:inline">Neu sortieren nach {speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert</span>
-              <span className="sm:hidden">Neu sortieren</span>
-            </Button>
-
-            <div className="space-y-2">
-              {queue.map((entry, index) => (
-                <div key={entry.id} className="p-2 sm:p-3 bg-accent/50 rounded-lg space-y-2">
-                  <div className="flex flex-col sm:flex-row sm:justify-between sm:items-start gap-2">
-                    <div className="flex-1">
-                      <p className="font-medium text-sm">{entry.participant.name}</p>
-                      <div className="flex gap-1 mt-1 flex-wrap">
-                        <Badge variant="outline" className="text-xs">
-                          {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                        </Badge>
-                        {entry.is_speaking && (
-                          <Badge variant="default" className="text-xs">
-                            Spricht
-                          </Badge>
-                        )}
-                      </div>
-                    </div>
-                    <div className="flex gap-1 self-end sm:self-start">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleMoveUp(entry)}
-                        disabled={index === 0}
-                        className="h-8 w-8 p-0"
-                      >
-                        <ArrowUp className="h-3 w-3" />
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => handleMoveDown(entry)}
-                        disabled={index === queue.length - 1}
-                        className="h-8 w-8 p-0"
-                      >
-                        <ArrowDown className="h-3 w-3" />
-                      </Button>
-                    </div>
-                  </div>
-                  <div className="flex gap-2 flex-col sm:flex-row">
-                    {!entry.is_speaking && (
-                      <Button
-                        size="sm"
-                        variant="default"
-                        onClick={() => handleStartSpeaking(entry.id)}
-                        className="flex-1 text-xs sm:text-sm"
-                      >
-                        <Play className="mr-1 h-3 w-3" />
-                        Starten
-                      </Button>
-                    )}
-                    {entry.is_speaking && (
-                      <Button
-                        size="sm"
-                        variant="secondary"
-                        onClick={() => handleMarkSpoken(entry.id, entry.participant.id)}
-                        className="flex-1 text-xs sm:text-sm"
-                      >
-                        <Check className="mr-1 h-3 w-3" />
-                        Fertig
-                      </Button>
-                    )}
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => handleRemoveFromQueue(entry.id)}
-                      className="sm:w-auto text-xs sm:text-sm"
-                    >
-                      <Trash2 className="h-3 w-3 sm:mr-1" />
-                      <span className="sm:inline hidden">Entfernen</span>
-                    </Button>
-                  </div>
-                </div>
-              ))}
-              {queue.length === 0 && (
-                <p className="text-sm text-muted-foreground text-center py-8">
-                  Keine Redner*innen in der Liste
-                </p>
-              )}
-            </div>
-          </TabsContent>
 
           <TabsContent value="lobby" className="space-y-2 mt-4">
             {lobbyParticipants.map((participant) => (
@@ -526,36 +294,6 @@ export function HostControls({ eventId, speakingMode }: Props) {
             {requests.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-8">
                 Keine offenen Redewünsche
-              </p>
-            )}
-          </TabsContent>
-
-          <TabsContent value="archive" className="space-y-2 mt-4">
-            {archive.map((entry) => (
-              <div
-                key={entry.id}
-                className="p-2 sm:p-3 bg-muted/50 rounded-lg"
-              >
-                <div className="flex flex-col sm:flex-row sm:justify-between gap-2 sm:items-start">
-                  <div>
-                    <p className="font-medium text-sm">{entry.participant.name}</p>
-                    <Badge variant="outline" className="text-xs mt-1">
-                      {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                    </Badge>
-                  </div>
-                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                    <History className="h-3 w-3" />
-                    {new Date(entry.spoke_at).toLocaleTimeString("de-DE", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </div>
-                </div>
-              </div>
-            ))}
-            {archive.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-8">
-                Noch keine Redner*innen im Archiv
               </p>
             )}
           </TabsContent>

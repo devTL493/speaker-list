@@ -4,7 +4,24 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Mic, Clock, Hand, History } from "lucide-react";
+import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive } from "lucide-react";
+import {
+  DndContext,
+  closestCenter,
+  KeyboardSensor,
+  PointerSensor,
+  useSensor,
+  useSensors,
+  DragEndEvent,
+} from '@dnd-kit/core';
+import {
+  arrayMove,
+  SortableContext,
+  sortableKeyboardCoordinates,
+  useSortable,
+  verticalListSortingStrategy,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
 
 type QueueEntry = {
   id: string;
@@ -37,13 +54,109 @@ type ArchiveEntry = {
 type Props = {
   eventId: string;
   participant: Participant | null;
+  speakingMode: "normal" | "doppel";
 };
 
-export function SpeakerQueue({ eventId, participant }: Props) {
+function SortableQueueItem({ 
+  entry, 
+  index, 
+  isHost, 
+  onStartSpeaking, 
+  onMarkSpoken, 
+  onRemove 
+}: { 
+  entry: QueueEntry; 
+  index: number;
+  isHost: boolean;
+  onStartSpeaking: (id: string) => void;
+  onMarkSpoken: (id: string, participantId: string) => void;
+  onRemove: (id: string) => void;
+}) {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id: entry.id, disabled: !isHost });
+
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.5 : 1,
+  };
+
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className="flex items-center gap-2 p-2 sm:p-3 bg-accent/50 rounded-lg"
+    >
+      {isHost && (
+        <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing">
+          <GripVertical className="h-4 w-4 text-muted-foreground" />
+        </div>
+      )}
+      <span className="text-sm font-bold text-muted-foreground w-6">
+        #{index + 1}
+      </span>
+      <div className="flex-1">
+        <p className="font-medium text-sm">{entry.participant.name}</p>
+        <Badge variant="outline" className="text-xs mt-1">
+          {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+        </Badge>
+      </div>
+      {isHost && (
+        <div className="flex gap-1">
+          {!entry.is_speaking ? (
+            <Button
+              size="sm"
+              variant="default"
+              onClick={() => onStartSpeaking(entry.id)}
+              className="h-8 w-8 p-0"
+            >
+              <Play className="h-3 w-3" />
+            </Button>
+          ) : (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => onMarkSpoken(entry.id, entry.participant.id)}
+              className="h-8 w-8 p-0"
+            >
+              <Check className="h-3 w-3" />
+            </Button>
+          )}
+          <Button
+            size="sm"
+            variant="destructive"
+            onClick={() => onRemove(entry.id)}
+            className="h-8 w-8 p-0"
+          >
+            <Trash2 className="h-3 w-3" />
+          </Button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   const { toast } = useToast();
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [archive, setArchive] = useState<ArchiveEntry[]>([]);
   const [hasActiveRequest, setHasActiveRequest] = useState(false);
+  const [showArchive, setShowArchive] = useState(false);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  const isHost = participant?.role === "host";
 
   useEffect(() => {
     if (!eventId) return;
@@ -106,7 +219,6 @@ export function SpeakerQueue({ eventId, participant }: Props) {
     fetchArchive();
     checkActiveRequest();
 
-    // Subscribe to real-time updates
     const queueChannel = supabase
       .channel(`queue-${eventId}`)
       .on(
@@ -162,6 +274,78 @@ export function SpeakerQueue({ eventId, participant }: Props) {
     };
   }, [eventId, participant]);
 
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+
+    if (!over || active.id === over.id) return;
+
+    const oldIndex = queue.findIndex((item) => item.id === active.id);
+    const newIndex = queue.findIndex((item) => item.id === over.id);
+
+    const reorderedQueue = arrayMove(queue, oldIndex, newIndex);
+    setQueue(reorderedQueue);
+
+    // Update positions in database
+    for (let i = 0; i < reorderedQueue.length; i++) {
+      await supabase
+        .from("queue_entries")
+        .update({ position: i + 1 })
+        .eq("id", reorderedQueue[i].id);
+    }
+  };
+
+  const handleStartSpeaking = async (entryId: string) => {
+    await supabase
+      .from("queue_entries")
+      .update({ is_speaking: false })
+      .eq("event_id", eventId);
+
+    await supabase
+      .from("queue_entries")
+      .update({ is_speaking: true })
+      .eq("id", entryId);
+
+    toast({
+      title: "Redner*in aktiv",
+      description: "Der/Die Redner*in ist jetzt aktiv",
+    });
+  };
+
+  const handleMarkSpoken = async (entryId: string, participantId: string) => {
+    await supabase.from("speaker_archive").insert({
+      event_id: eventId,
+      participant_id: participantId,
+    });
+
+    await supabase.from("queue_entries").delete().eq("id", entryId);
+    
+    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+    toast({
+      title: "Als gesprochen markiert",
+      description: "Der/Die Redner*in kann jetzt erneut hinzugefügt werden",
+    });
+  };
+
+  const handleRemoveFromQueue = async (entryId: string) => {
+    await supabase.from("queue_entries").delete().eq("id", entryId);
+    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+    toast({
+      title: "Aus der Liste entfernt",
+      description: "Der/Die Redner*in wurde aus der Redeliste entfernt",
+    });
+  };
+
+  const handleReorderByMode = async () => {
+    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+    toast({
+      title: "Redeliste neu sortiert",
+      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert neu sortiert`,
+    });
+  };
+
   const handleRequestToSpeak = async () => {
     if (!participant) return;
 
@@ -190,117 +374,168 @@ export function SpeakerQueue({ eventId, participant }: Props) {
   };
 
   const currentSpeaker = queue.find((entry) => entry.is_speaking);
+  const upcomingQueue = queue.filter((entry) => !entry.is_speaking);
 
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
+    <Card>
+      <CardHeader>
+        <div className="flex items-center justify-between">
           <CardTitle className="flex items-center gap-2">
             <Mic className="h-5 w-5" />
             Redeliste
           </CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-3">
-          {currentSpeaker && (
-            <div className="p-4 bg-primary/10 rounded-lg border-2 border-primary">
-              <div className="flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-medium text-primary">Spricht gerade</p>
-                  <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
-                </div>
-                <Badge variant="default" className="text-sm">
-                  {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                </Badge>
-              </div>
-            </div>
-          )}
-
-          {participant?.role === "speaker" && !hasActiveRequest && (
-            <Button 
-              onClick={handleRequestToSpeak} 
-              className="w-full"
-              variant="outline"
-            >
-              <Hand className="mr-2 h-4 w-4" />
-              Redewunsch anmelden
-            </Button>
-          )}
-
-          {hasActiveRequest && (
-            <div className="p-3 bg-accent rounded-lg text-center">
-              <p className="text-sm font-medium">Redewunsch gesendet</p>
-              <p className="text-xs text-muted-foreground mt-1">
-                Warten auf Bestätigung des Hosts
-              </p>
-            </div>
-          )}
-
-          <div className="space-y-2">
-            <p className="text-sm font-medium text-muted-foreground">Als Nächstes</p>
-            {queue
-              .filter((entry) => !entry.is_speaking)
-              .map((entry, index) => (
-                <div
-                  key={entry.id}
-                  className="flex items-center justify-between p-3 bg-accent/50 rounded-lg"
+          <div className="flex gap-2">
+            {isHost && (
+              <>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleReorderByMode}
+                  className="text-xs"
                 >
-                  <div className="flex items-center gap-3">
+                  <RefreshCw className="h-3 w-3 sm:mr-1" />
+                  <span className="hidden sm:inline">Neu sortieren</span>
+                </Button>
+                <Button
+                  size="sm"
+                  variant={showArchive ? "default" : "outline"}
+                  onClick={() => setShowArchive(!showArchive)}
+                  className="text-xs"
+                >
+                  <Archive className="h-3 w-3 sm:mr-1" />
+                  <span className="hidden sm:inline">Archiv</span>
+                  {archive.length > 0 && (
+                    <Badge variant="secondary" className="ml-1 text-xs">{archive.length}</Badge>
+                  )}
+                </Button>
+              </>
+            )}
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent className="space-y-3">
+        {!showArchive ? (
+          <>
+            {currentSpeaker && (
+              <div className="p-3 sm:p-4 bg-primary/10 rounded-lg border-2 border-primary">
+                <div className="flex items-center justify-between">
+                  <div>
+                    <p className="text-sm font-medium text-primary">Spricht gerade</p>
+                    <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
+                  </div>
+                  <Badge variant="default" className="text-sm">
+                    {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                  </Badge>
+                </div>
+              </div>
+            )}
+
+            {participant?.role === "speaker" && !hasActiveRequest && (
+              <Button 
+                onClick={handleRequestToSpeak} 
+                className="w-full"
+                variant="outline"
+              >
+                <Hand className="mr-2 h-4 w-4" />
+                Redewunsch anmelden
+              </Button>
+            )}
+
+            {hasActiveRequest && (
+              <div className="p-3 bg-accent rounded-lg text-center">
+                <p className="text-sm font-medium">Redewunsch gesendet</p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  Warten auf Bestätigung des Hosts
+                </p>
+              </div>
+            )}
+
+            <div className="space-y-2">
+              <p className="text-sm font-medium text-muted-foreground">Als Nächstes</p>
+              {isHost ? (
+                <DndContext
+                  sensors={sensors}
+                  collisionDetection={closestCenter}
+                  onDragEnd={handleDragEnd}
+                >
+                  <SortableContext
+                    items={upcomingQueue.map(e => e.id)}
+                    strategy={verticalListSortingStrategy}
+                  >
+                    {upcomingQueue.map((entry, index) => (
+                      <SortableQueueItem
+                        key={entry.id}
+                        entry={entry}
+                        index={index}
+                        isHost={isHost}
+                        onStartSpeaking={handleStartSpeaking}
+                        onMarkSpoken={handleMarkSpoken}
+                        onRemove={handleRemoveFromQueue}
+                      />
+                    ))}
+                  </SortableContext>
+                </DndContext>
+              ) : (
+                upcomingQueue.map((entry, index) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-center gap-3 p-3 bg-accent/50 rounded-lg"
+                  >
                     <span className="text-sm font-bold text-muted-foreground w-6">
                       #{index + 1}
                     </span>
-                    <div>
+                    <div className="flex-1">
                       <p className="font-medium">{entry.participant.name}</p>
-                      {entry.has_spoken && (
-                        <p className="text-xs text-muted-foreground flex items-center gap-1">
-                          <Clock className="h-3 w-3" />
-                          Hat gesprochen
-                        </p>
-                      )}
+                      <Badge variant="outline" className="text-xs mt-1">
+                        {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                      </Badge>
                     </div>
                   </div>
-                  <Badge variant="outline">
-                    {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                  </Badge>
+                ))
+              )}
+              {upcomingQueue.length === 0 && (
+                <p className="text-sm text-muted-foreground text-center py-8">
+                  Niemand in der Redeliste
+                </p>
+              )}
+            </div>
+          </>
+        ) : (
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-muted-foreground flex items-center gap-2">
+              <History className="h-4 w-4" />
+              Redner*innen-Archiv
+            </p>
+            {archive.map((entry, index) => (
+              <div
+                key={entry.id}
+                className="p-2 sm:p-3 bg-muted/50 rounded-lg"
+              >
+                <div className="flex flex-col sm:flex-row sm:justify-between gap-2 sm:items-start">
+                  <div>
+                    <p className="font-medium text-sm">{entry.participant.name}</p>
+                    <Badge variant="outline" className="text-xs mt-1">
+                      {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                    </Badge>
+                  </div>
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <History className="h-3 w-3" />
+                    {new Date(entry.spoke_at).toLocaleTimeString("de-DE", {
+                      hour: "2-digit",
+                      minute: "2-digit",
+                    })}
+                  </div>
                 </div>
-              ))}
-            {queue.filter((e) => !e.is_speaking).length === 0 && (
+              </div>
+            ))}
+            {archive.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-8">
-                Niemand in der Redeliste
+                Noch keine Redner*innen im Archiv
               </p>
             )}
           </div>
-        </CardContent>
-      </Card>
-
-      {archive.length > 0 && (
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2 text-lg">
-              <History className="h-5 w-5" />
-              Redner*innen-Archiv
-              <Badge variant="secondary">{archive.length}</Badge>
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-2">
-              {archive.map((entry, index) => (
-                <div
-                  key={entry.id}
-                  className="flex items-center justify-between p-2 bg-accent/30 rounded text-sm"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="text-muted-foreground">#{index + 1}</span>
-                    <span>{entry.participant.name}</span>
-                  </div>
-                  <Badge variant="outline" className="text-xs">
-                    {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                  </Badge>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-    </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }
