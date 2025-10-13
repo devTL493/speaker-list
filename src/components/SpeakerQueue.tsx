@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Mic, Clock, Hand } from "lucide-react";
+import { Mic, Clock, Hand, History } from "lucide-react";
 
 type QueueEntry = {
   id: string;
@@ -25,6 +25,15 @@ type Participant = {
   gender: "male" | "flinta";
 };
 
+type ArchiveEntry = {
+  id: string;
+  participant: {
+    name: string;
+    gender: "male" | "flinta";
+  };
+  spoke_at: string;
+};
+
 type Props = {
   eventId: string;
   participant: Participant | null;
@@ -33,8 +42,8 @@ type Props = {
 export function SpeakerQueue({ eventId, participant }: Props) {
   const { toast } = useToast();
   const [queue, setQueue] = useState<QueueEntry[]>([]);
+  const [archive, setArchive] = useState<ArchiveEntry[]>([]);
   const [hasActiveRequest, setHasActiveRequest] = useState(false);
-  const [isInQueue, setIsInQueue] = useState(false);
 
   useEffect(() => {
     if (!eventId) return;
@@ -58,14 +67,25 @@ export function SpeakerQueue({ eventId, participant }: Props) {
       }
 
       setQueue(data as any);
-      
-      // Check if current participant is in queue
-      if (participant) {
-        const inQueue = (data as any[]).some(
-          (entry: QueueEntry) => entry.participant.id === participant.id
-        );
-        setIsInQueue(inQueue);
+    };
+
+    const fetchArchive = async () => {
+      const { data, error } = await supabase
+        .from("speaker_archive")
+        .select(`
+          id,
+          spoke_at,
+          participant:participants(name, gender)
+        `)
+        .eq("event_id", eventId)
+        .order("spoke_at", { ascending: false });
+
+      if (error) {
+        console.error("Error fetching archive:", error);
+        return;
       }
+
+      setArchive(data as any);
     };
 
     const checkActiveRequest = async () => {
@@ -78,11 +98,12 @@ export function SpeakerQueue({ eventId, participant }: Props) {
         .eq("participant_id", participant.id)
         .eq("status", "pending")
         .maybeSingle();
-      
+
       setHasActiveRequest(!!data);
     };
 
     fetchQueue();
+    fetchArchive();
     checkActiveRequest();
 
     // Subscribe to real-time updates
@@ -98,6 +119,22 @@ export function SpeakerQueue({ eventId, participant }: Props) {
         },
         () => {
           fetchQueue();
+        }
+      )
+      .subscribe();
+
+    const archiveChannel = supabase
+      .channel(`archive-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "speaker_archive",
+          filter: `event_id=eq.${eventId}`,
+        },
+        () => {
+          fetchArchive();
         }
       )
       .subscribe();
@@ -120,11 +157,10 @@ export function SpeakerQueue({ eventId, participant }: Props) {
 
     return () => {
       supabase.removeChannel(queueChannel);
+      supabase.removeChannel(archiveChannel);
       supabase.removeChannel(requestsChannel);
     };
   }, [eventId, participant]);
-
-  const currentSpeaker = queue.find((entry) => entry.is_speaking);
 
   const handleRequestToSpeak = async () => {
     if (!participant) return;
@@ -134,12 +170,13 @@ export function SpeakerQueue({ eventId, participant }: Props) {
       .insert({
         event_id: eventId,
         participant_id: participant.id,
+        status: "pending",
       });
 
     if (error) {
       toast({
         title: "Fehler",
-        description: "Anfrage konnte nicht gesendet werden",
+        description: "Redewunsch konnte nicht gesendet werden",
         variant: "destructive",
       });
       return;
@@ -147,85 +184,123 @@ export function SpeakerQueue({ eventId, participant }: Props) {
 
     setHasActiveRequest(true);
     toast({
-      title: "Anfrage gesendet",
+      title: "Redewunsch gesendet",
       description: "Der Host wurde über Ihren Redewunsch informiert",
     });
   };
 
-  const canRequestToSpeak = participant && 
-    participant.role === "speaker" && 
-    !isInQueue && 
-    !hasActiveRequest;
+  const currentSpeaker = queue.find((entry) => entry.is_speaking);
 
   return (
-    <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
+    <div className="space-y-4">
+      <Card>
+        <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <Mic className="h-5 w-5" />
             Redeliste
           </CardTitle>
-          {canRequestToSpeak && (
-            <Button onClick={handleRequestToSpeak} size="sm">
+        </CardHeader>
+        <CardContent className="space-y-3">
+          {currentSpeaker && (
+            <div className="p-4 bg-primary/10 rounded-lg border-2 border-primary">
+              <div className="flex items-center justify-between">
+                <div>
+                  <p className="text-sm font-medium text-primary">Spricht gerade</p>
+                  <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
+                </div>
+                <Badge variant="default" className="text-sm">
+                  {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                </Badge>
+              </div>
+            </div>
+          )}
+
+          {participant?.role === "speaker" && !hasActiveRequest && (
+            <Button 
+              onClick={handleRequestToSpeak} 
+              className="w-full"
+              variant="outline"
+            >
               <Hand className="mr-2 h-4 w-4" />
               Redewunsch anmelden
             </Button>
           )}
-          {hasActiveRequest && (
-            <Badge variant="secondary">Anfrage gesendet</Badge>
-          )}
-        </div>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {currentSpeaker && (
-          <div className="p-4 bg-primary/10 rounded-lg border-2 border-primary">
-            <div className="flex items-center justify-between">
-              <div>
-                <p className="text-sm font-medium text-primary">Spricht gerade</p>
-                <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
-              </div>
-              <Badge variant="default" className="text-sm">
-                {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-              </Badge>
-            </div>
-          </div>
-        )}
 
-        <div className="space-y-2">
-          <p className="text-sm font-medium text-muted-foreground">Als Nächstes</p>
-          {queue
-            .filter((entry) => !entry.is_speaking)
-            .map((entry, index) => (
-              <div
-                key={entry.id}
-                className="flex items-center justify-between p-3 bg-accent/50 rounded-lg"
-              >
-                <div className="flex items-center gap-3">
-                  <span className="text-sm font-bold text-muted-foreground w-6">
-                    #{index + 1}
-                  </span>
-                  <div>
-                    <p className="font-medium">{entry.participant.name}</p>
-                    {entry.has_spoken && (
-                      <p className="text-xs text-muted-foreground flex items-center gap-1">
-                        <Clock className="h-3 w-3" />
-                        Hat gesprochen
-                      </p>
-                    )}
-                  </div>
-                </div>
-                <Badge variant="outline">
-                  {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                </Badge>
-              </div>
-            ))}
-          {queue.filter((e) => !e.is_speaking).length === 0 && (
-            <p className="text-sm text-muted-foreground text-center py-8">
-              Niemand in der Redeliste
-            </p>
+          {hasActiveRequest && (
+            <div className="p-3 bg-accent rounded-lg text-center">
+              <p className="text-sm font-medium">Redewunsch gesendet</p>
+              <p className="text-xs text-muted-foreground mt-1">
+                Warten auf Bestätigung des Hosts
+              </p>
+            </div>
           )}
-        </div>
-      </CardContent>
-    </Card>
+
+          <div className="space-y-2">
+            <p className="text-sm font-medium text-muted-foreground">Als Nächstes</p>
+            {queue
+              .filter((entry) => !entry.is_speaking)
+              .map((entry, index) => (
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between p-3 bg-accent/50 rounded-lg"
+                >
+                  <div className="flex items-center gap-3">
+                    <span className="text-sm font-bold text-muted-foreground w-6">
+                      #{index + 1}
+                    </span>
+                    <div>
+                      <p className="font-medium">{entry.participant.name}</p>
+                      {entry.has_spoken && (
+                        <p className="text-xs text-muted-foreground flex items-center gap-1">
+                          <Clock className="h-3 w-3" />
+                          Hat gesprochen
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                  <Badge variant="outline">
+                    {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                  </Badge>
+                </div>
+              ))}
+            {queue.filter((e) => !e.is_speaking).length === 0 && (
+              <p className="text-sm text-muted-foreground text-center py-8">
+                Niemand in der Redeliste
+              </p>
+            )}
+          </div>
+        </CardContent>
+      </Card>
+
+      {archive.length > 0 && (
+        <Card>
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2 text-lg">
+              <History className="h-5 w-5" />
+              Redner*innen-Archiv
+              <Badge variant="secondary">{archive.length}</Badge>
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-2">
+              {archive.map((entry, index) => (
+                <div
+                  key={entry.id}
+                  className="flex items-center justify-between p-2 bg-accent/30 rounded text-sm"
+                >
+                  <div className="flex items-center gap-2">
+                    <span className="text-muted-foreground">#{index + 1}</span>
+                    <span>{entry.participant.name}</span>
+                  </div>
+                  <Badge variant="outline" className="text-xs">
+                    {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+      )}
+    </div>
   );
 }

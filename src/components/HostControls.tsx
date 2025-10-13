@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { useToast } from "@/hooks/use-toast";
-import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users, Hand, X } from "lucide-react";
+import { Play, Check, Trash2, ArrowUp, ArrowDown, RefreshCw, UserPlus, Users, UserCheck, UserX } from "lucide-react";
 
 type Props = {
   eventId: string;
@@ -43,7 +43,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
   const { toast } = useToast();
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
-  const [speakingRequests, setSpeakingRequests] = useState<SpeakingRequest[]>([]);
+  const [requests, setRequests] = useState<SpeakingRequest[]>([]);
 
   const fetchData = async () => {
     // Fetch all participants (speakers only, not hosts)
@@ -74,7 +74,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       setQueue(queueData as any);
     }
 
-    // Fetch speaking requests
+    // Fetch pending speaking requests
     const { data: requestsData } = await supabase
       .from("speaking_requests")
       .select(`
@@ -85,7 +85,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       .eq("status", "pending");
 
     if (requestsData) {
-      setSpeakingRequests(requestsData as any);
+      setRequests(requestsData as any);
     }
   };
 
@@ -128,7 +128,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       .subscribe();
 
     const requestsChannel = supabase
-      .channel(`speaking-requests-${eventId}`)
+      .channel(`requests-host-${eventId}`)
       .on(
         "postgres_changes",
         {
@@ -149,6 +149,34 @@ export function HostControls({ eventId, speakingMode }: Props) {
       supabase.removeChannel(requestsChannel);
     };
   }, [eventId]);
+
+  const handleApproveRequest = async (requestId: string, participantId: string) => {
+    // Add to queue
+    await supabase.from("queue_entries").insert({
+      event_id: eventId,
+      participant_id: participantId,
+      position: queue.length + 1,
+    });
+
+    // Delete the request
+    await supabase.from("speaking_requests").delete().eq("id", requestId);
+
+    await fetchData();
+
+    toast({
+      title: "Redewunsch akzeptiert",
+      description: "Teilnehmer*in wurde zur Redeliste hinzugefügt",
+    });
+  };
+
+  const handleRejectRequest = async (requestId: string) => {
+    await supabase.from("speaking_requests").delete().eq("id", requestId);
+
+    toast({
+      title: "Redewunsch abgelehnt",
+      description: "Der Redewunsch wurde abgelehnt",
+    });
+  };
 
   const handleAddToQueue = async (participantId: string) => {
     const { error } = await supabase.from("queue_entries").insert({
@@ -193,16 +221,12 @@ export function HostControls({ eventId, speakingMode }: Props) {
     });
   };
 
-  const handleMarkSpoken = async (entryId: string) => {
-    // Get the entry to archive it
-    const entry = queue.find((e) => e.id === entryId);
-    if (entry) {
-      // Add to archive
-      await supabase.from("speaker_archive").insert({
-        event_id: eventId,
-        participant_id: entry.participant.id,
-      });
-    }
+  const handleMarkSpoken = async (entryId: string, participantId: string) => {
+    // Add to archive
+    await supabase.from("speaker_archive").insert({
+      event_id: eventId,
+      participant_id: participantId,
+    });
 
     // Remove from queue and return to lobby
     await supabase.from("queue_entries").delete().eq("id", entryId);
@@ -269,35 +293,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
     });
   };
 
-  const handleApproveRequest = async (requestId: string, participantId: string) => {
-    // Add to queue
-    await handleAddToQueue(participantId);
-    
-    // Delete the request
-    await supabase
-      .from("speaking_requests")
-      .delete()
-      .eq("id", requestId);
-
-    toast({
-      title: "Anfrage genehmigt",
-      description: "Redner*in zur Liste hinzugefügt",
-    });
-  };
-
-  const handleRejectRequest = async (requestId: string) => {
-    await supabase
-      .from("speaking_requests")
-      .delete()
-      .eq("id", requestId);
-
-    toast({
-      title: "Anfrage abgelehnt",
-      description: "Redewunsch wurde abgelehnt",
-    });
-  };
-
-  // Get participants not in queue (lobby) - fixed to properly filter
+  // Get participants not in queue (lobby)
   const participantsInQueue = queue.map((entry) => entry.participant.id);
   const lobbyParticipants = participants.filter(
     (p) => !participantsInQueue.includes(p.id)
@@ -305,17 +301,17 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
   return (
     <div className="space-y-4">
-      {speakingRequests.length > 0 && (
+      {requests.length > 0 && (
         <Card>
           <CardHeader>
             <CardTitle className="flex items-center gap-2 text-lg">
-              <Hand className="h-5 w-5" />
+              <UserCheck className="h-5 w-5" />
               Redewünsche
-              <Badge variant="default">{speakingRequests.length}</Badge>
+              <Badge variant="default">{requests.length}</Badge>
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-2">
-            {speakingRequests.map((request) => (
+            {requests.map((request) => (
               <div
                 key={request.id}
                 className="p-3 bg-primary/10 rounded-lg flex justify-between items-center"
@@ -332,14 +328,14 @@ export function HostControls({ eventId, speakingMode }: Props) {
                     variant="default"
                     onClick={() => handleApproveRequest(request.id, request.participant.id)}
                   >
-                    <UserPlus className="h-4 w-4" />
+                    <UserCheck className="h-4 w-4" />
                   </Button>
                   <Button
                     size="sm"
                     variant="destructive"
                     onClick={() => handleRejectRequest(request.id)}
                   >
-                    <X className="h-4 w-4" />
+                    <UserX className="h-4 w-4" />
                   </Button>
                 </div>
               </div>
@@ -446,7 +442,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => handleMarkSpoken(entry.id)}
+                      onClick={() => handleMarkSpoken(entry.id, entry.participant.id)}
                       className="flex-1"
                     >
                       <Check className="mr-1 h-3 w-3" />
