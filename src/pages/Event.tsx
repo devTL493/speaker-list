@@ -48,7 +48,7 @@ export default function Event() {
 
     const fetchEvent = async () => {
       const { data, error } = await supabase
-        .from("events")
+        .from("events_public")
         .select("*")
         .eq("id", eventId)
         .single();
@@ -62,7 +62,7 @@ export default function Event() {
         return;
       }
 
-      setEvent(data);
+      setEvent(data as any);
     };
 
     // Check for stored participant ID
@@ -100,62 +100,149 @@ export default function Event() {
 
     if (!event) return;
 
-    // Verify host password if joining as host
-    if (joinForm.role === "host" && joinForm.password !== event.host_password) {
+    // Validate inputs
+    const name = joinForm.name.trim();
+    if (!name || name.length > 100) {
       toast({
-        title: "Fehler",
-        description: "Falsches Host-Passwort",
+        title: "Validierungsfehler",
+        description: "Name muss zwischen 1 und 100 Zeichen lang sein",
         variant: "destructive",
       });
       return;
     }
 
-    const { data, error } = await supabase
-      .from("participants")
-      .insert({
-        event_id: eventId,
-        name: joinForm.name,
-        role: joinForm.role,
-        gender: joinForm.gender,
-        passphrase: joinForm.passphrase || null,
-      })
-      .select()
-      .single();
-
-    if (error) {
+    const passphrase = joinForm.passphrase?.trim();
+    if (passphrase && (passphrase.length < 4 || passphrase.length > 100)) {
       toast({
-        title: "Fehler",
-        description: error.message.includes("duplicate")
-          ? "Dieser Name ist bereits vergeben"
-          : "Beitritt zur Veranstaltung fehlgeschlagen",
+        title: "Validierungsfehler",
+        description: "Passwort muss zwischen 4 und 100 Zeichen lang sein",
         variant: "destructive",
       });
       return;
     }
 
-    setParticipant(data);
-    setShowJoinDialog(false);
-    
-    // Store participant ID in localStorage for persistence
-    localStorage.setItem(`participant_${eventId}`, data.id);
-    
-    toast({
-      title: "Erfolg",
-      description: `Beigetreten als ${joinForm.role === "host" ? "Host" : "Redner*in"}`,
-    });
+    try {
+      let participantId: string;
+
+      if (joinForm.role === "host") {
+        const password = joinForm.password.trim();
+        if (!password || password.length < 4 || password.length > 50) {
+          toast({
+            title: "Validierungsfehler",
+            description: "Passwort muss zwischen 4 und 50 Zeichen lang sein",
+            variant: "destructive",
+          });
+          return;
+        }
+
+        // Use server-side host authentication
+        const { data, error } = await supabase.rpc("join_event_as_host", {
+          p_event_id: eventId,
+          p_name: name,
+          p_gender: joinForm.gender,
+          p_password: password,
+          p_passphrase: passphrase || null,
+        });
+
+        if (error) {
+          toast({
+            title: "Fehler",
+            description: error.message.includes("Invalid host password") 
+              ? "Falsches Host-Passwort"
+              : error.message,
+            variant: "destructive",
+          });
+          return;
+        }
+
+        participantId = data;
+      } else {
+        // Use server-side speaker authentication
+        const { data, error } = await supabase.rpc("join_event_as_speaker", {
+          p_event_id: eventId,
+          p_name: name,
+          p_gender: joinForm.gender,
+          p_passphrase: passphrase || null,
+        });
+
+        if (error) {
+          toast({
+            title: "Fehler",
+            description: error.message,
+            variant: "destructive",
+          });
+          return;
+        }
+
+        participantId = data;
+      }
+
+      // Fetch the participant data
+      const { data: participantData, error: fetchError } = await supabase
+        .from("participants")
+        .select("*")
+        .eq("id", participantId)
+        .single();
+
+      if (fetchError || !participantData) {
+        toast({
+          title: "Fehler",
+          description: "Teilnehmerdaten konnten nicht geladen werden",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setParticipant(participantData);
+      setShowJoinDialog(false);
+      localStorage.setItem(`participant_${eventId}`, participantId);
+      
+      toast({
+        title: "Erfolg",
+        description: `Beigetreten als ${joinForm.role === "host" ? "Host" : "Redner*in"}`,
+      });
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message || "Ein unerwarteter Fehler ist aufgetreten",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleSignBackIn = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    if (!event || !joinForm.name || !joinForm.passphrase) return;
+    if (!event) return;
+
+    // Validate inputs
+    const name = joinForm.name.trim();
+    const passphrase = joinForm.passphrase?.trim();
+
+    if (!name || name.length > 100) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Name muss zwischen 1 und 100 Zeichen lang sein",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!passphrase || passphrase.length < 4 || passphrase.length > 100) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Passwort muss zwischen 4 und 100 Zeichen lang sein",
+        variant: "destructive",
+      });
+      return;
+    }
 
     const { data, error } = await supabase
       .from("participants")
       .select("*")
       .eq("event_id", eventId)
-      .eq("name", joinForm.name)
-      .eq("passphrase", joinForm.passphrase)
+      .eq("name", name)
+      .eq("passphrase", passphrase)
       .single();
 
     if (error || !data) {

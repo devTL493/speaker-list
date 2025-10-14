@@ -39,10 +39,9 @@ export default function EventList() {
   }, []);
 
   const fetchEvents = async () => {
-    const { data, error } = await supabase
-      .from("events")
+    const { data, error} = await supabase
+      .from("events_public")
       .select("*")
-      .eq("is_active", true)
       .order("created_at", { ascending: false });
 
     if (error) {
@@ -60,12 +59,44 @@ export default function EventList() {
   const handleCreateEvent = async (e: React.FormEvent) => {
     e.preventDefault();
 
+    // Validate inputs
+    const title = formData.title.trim();
+    const description = formData.description?.trim();
+    const hostPassword = formData.hostPassword.trim();
+
+    if (!title || title.length > 200) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Titel muss zwischen 1 und 200 Zeichen lang sein",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (description && description.length > 1000) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Beschreibung darf maximal 1000 Zeichen lang sein",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!hostPassword || hostPassword.length < 4 || hostPassword.length > 50) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Host-Passwort muss zwischen 4 und 50 Zeichen lang sein",
+        variant: "destructive",
+      });
+      return;
+    }
+
     const { data, error } = await supabase
       .from("events")
       .insert({
-        title: formData.title,
-        description: formData.description,
-        host_password: formData.hostPassword,
+        title,
+        description: description || null,
+        host_password: hostPassword,
         speaking_mode: formData.speakingMode,
       })
       .select()

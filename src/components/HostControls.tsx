@@ -215,36 +215,53 @@ export function HostControls({ eventId, speakingMode }: Props) {
   const handleCreateSpeaker = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    const { data, error } = await supabase
-      .from("participants")
-      .insert({
-        event_id: eventId,
-        name: newSpeaker.name,
-        role: "speaker",
-        gender: newSpeaker.gender,
-      })
-      .select()
-      .single();
-
-    if (error) {
+    const name = newSpeaker.name.trim();
+    
+    if (!name || name.length > 100) {
       toast({
-        title: "Fehler",
-        description: error.message.includes("duplicate")
-          ? "Dieser Name ist bereits vergeben"
-          : "Konnte Redner*in nicht erstellen",
+        title: "Validierungsfehler",
+        description: "Name muss zwischen 1 und 100 Zeichen lang sein",
         variant: "destructive",
       });
       return;
     }
 
-    setShowAddDialog(false);
-    setNewSpeaker({ name: "", gender: "flinta" });
-    await fetchData();
+    try {
+      // Use server-side function to create speaker
+      const { data: participantId, error: createError } = await supabase.rpc(
+        "join_event_as_speaker",
+        {
+          p_event_id: eventId,
+          p_name: name,
+          p_gender: newSpeaker.gender,
+          p_passphrase: null,
+        }
+      );
 
-    toast({
-      title: "Erfolg",
-      description: `${data.name} wurde zur Lobby hinzugefügt`,
-    });
+      if (createError) {
+        toast({
+          title: "Fehler",
+          description: createError.message,
+          variant: "destructive",
+        });
+        return;
+      }
+
+      setShowAddDialog(false);
+      setNewSpeaker({ name: "", gender: "flinta" });
+      await fetchData();
+
+      toast({
+        title: "Erfolg",
+        description: `${name} wurde zur Lobby hinzugefügt`,
+      });
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message || "Konnte Redner*in nicht erstellen",
+        variant: "destructive",
+      });
+    }
   };
 
   // Get participants not in queue (lobby)

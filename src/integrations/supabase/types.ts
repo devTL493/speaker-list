@@ -77,6 +77,13 @@ export type Database = {
             referencedRelation: "events"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "join_requests_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       participants: {
@@ -115,6 +122,13 @@ export type Database = {
             referencedRelation: "events"
             referencedColumns: ["id"]
           },
+          {
+            foreignKeyName: "participants_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
+            referencedColumns: ["id"]
+          },
         ]
       }
       queue_entries: {
@@ -151,6 +165,13 @@ export type Database = {
             columns: ["event_id"]
             isOneToOne: false
             referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "queue_entries_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
             referencedColumns: ["id"]
           },
           {
@@ -193,6 +214,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "speaker_archive_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "speaker_archive_participant_id_fkey"
             columns: ["participant_id"]
             isOneToOne: false
@@ -232,6 +260,13 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "speaking_requests_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "speaking_requests_participant_id_fkey"
             columns: ["participant_id"]
             isOneToOne: false
@@ -242,9 +277,54 @@ export type Database = {
       }
     }
     Views: {
-      [_ in never]: never
+      events_public: {
+        Row: {
+          created_at: string | null
+          description: string | null
+          id: string | null
+          is_active: boolean | null
+          speaking_mode: Database["public"]["Enums"]["speaking_mode"] | null
+          title: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          description?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          speaking_mode?: Database["public"]["Enums"]["speaking_mode"] | null
+          title?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          description?: string | null
+          id?: string | null
+          is_active?: boolean | null
+          speaking_mode?: Database["public"]["Enums"]["speaking_mode"] | null
+          title?: string | null
+        }
+        Relationships: []
+      }
     }
     Functions: {
+      join_event_as_host: {
+        Args: {
+          p_event_id: string
+          p_gender: Database["public"]["Enums"]["gender_type"]
+          p_name: string
+          p_passphrase?: string
+          p_password: string
+        }
+        Returns: string
+      }
+      join_event_as_speaker: {
+        Args: {
+          p_event_id: string
+          p_gender: Database["public"]["Enums"]["gender_type"]
+          p_name: string
+          p_passphrase?: string
+        }
+        Returns: string
+      }
       reorder_queue: {
         Args: { p_event_id: string }
         Returns: undefined
