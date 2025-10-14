@@ -104,9 +104,13 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     fetchData();
 
-    // Subscribe to real-time updates
+    // Subscribe to real-time updates with unique channel names
     const participantsChannel = supabase
-      .channel(`participants-${eventId}`)
+      .channel(`participants-host-${eventId}-${Math.random()}`, {
+        config: {
+          broadcast: { self: true },
+        },
+      })
       .on(
         "postgres_changes",
         {
@@ -115,14 +119,21 @@ export function HostControls({ eventId, speakingMode }: Props) {
           table: "participants",
           filter: `event_id=eq.${eventId}`,
         },
-        () => {
+        (payload) => {
+          console.log("Host: Participant change detected:", payload);
           fetchData();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log("Host: Participants channel status:", status);
+      });
 
     const queueChannel = supabase
-      .channel(`queue-host-${eventId}`)
+      .channel(`queue-host-view-${eventId}-${Math.random()}`, {
+        config: {
+          broadcast: { self: true },
+        },
+      })
       .on(
         "postgres_changes",
         {
@@ -131,14 +142,21 @@ export function HostControls({ eventId, speakingMode }: Props) {
           table: "queue_entries",
           filter: `event_id=eq.${eventId}`,
         },
-        () => {
+        (payload) => {
+          console.log("Host: Queue change detected:", payload);
           fetchData();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log("Host: Queue channel status:", status);
+      });
 
     const requestsChannel = supabase
-      .channel(`requests-host-${eventId}`)
+      .channel(`requests-host-view-${eventId}-${Math.random()}`, {
+        config: {
+          broadcast: { self: true },
+        },
+      })
       .on(
         "postgres_changes",
         {
@@ -147,11 +165,14 @@ export function HostControls({ eventId, speakingMode }: Props) {
           table: "speaking_requests",
           filter: `event_id=eq.${eventId}`,
         },
-        () => {
+        (payload) => {
+          console.log("Host: Request change detected:", payload);
           fetchData();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log("Host: Requests channel status:", status);
+      });
 
     return () => {
       supabase.removeChannel(participantsChannel);

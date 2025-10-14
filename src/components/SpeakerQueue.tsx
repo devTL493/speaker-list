@@ -258,8 +258,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
     fetchPendingRequests();
     checkActiveRequest();
 
+    // Subscribe to queue changes with logging
     const queueChannel = supabase
-      .channel(`queue-${eventId}`)
+      .channel(`queue-speaker-${eventId}-${Math.random()}`, {
+        config: {
+          broadcast: { self: true },
+        },
+      })
       .on(
         "postgres_changes",
         {
@@ -268,14 +273,22 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
           table: "queue_entries",
           filter: `event_id=eq.${eventId}`,
         },
-        () => {
+        (payload) => {
+          console.log("Queue change detected:", payload);
           fetchQueue();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log("Queue channel status:", status);
+      });
 
+    // Subscribe to archive changes
     const archiveChannel = supabase
-      .channel(`archive-${eventId}`)
+      .channel(`archive-speaker-${eventId}-${Math.random()}`, {
+        config: {
+          broadcast: { self: true },
+        },
+      })
       .on(
         "postgres_changes",
         {
@@ -284,14 +297,22 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
           table: "speaker_archive",
           filter: `event_id=eq.${eventId}`,
         },
-        () => {
+        (payload) => {
+          console.log("Archive change detected:", payload);
           fetchArchive();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log("Archive channel status:", status);
+      });
 
+    // Subscribe to speaking request changes
     const requestsChannel = supabase
-      .channel(`requests-${eventId}`)
+      .channel(`requests-speaker-${eventId}-${Math.random()}`, {
+        config: {
+          broadcast: { self: true },
+        },
+      })
       .on(
         "postgres_changes",
         {
@@ -300,17 +321,47 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
           table: "speaking_requests",
           filter: `event_id=eq.${eventId}`,
         },
-        () => {
+        (payload) => {
+          console.log("Request change detected:", payload);
           fetchPendingRequests();
           checkActiveRequest();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log("Requests channel status:", status);
+      });
+
+    // Subscribe to participant changes (when host adds new speakers)
+    const participantsChannel = supabase
+      .channel(`participants-speaker-${eventId}-${Math.random()}`, {
+        config: {
+          broadcast: { self: true },
+        },
+      })
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "participants",
+          filter: `event_id=eq.${eventId}`,
+        },
+        (payload) => {
+          console.log("Participant change detected:", payload);
+          // Refetch all data to ensure consistency
+          fetchQueue();
+          fetchPendingRequests();
+        }
+      )
+      .subscribe((status) => {
+        console.log("Participants channel status:", status);
+      });
 
     return () => {
       supabase.removeChannel(queueChannel);
       supabase.removeChannel(archiveChannel);
       supabase.removeChannel(requestsChannel);
+      supabase.removeChannel(participantsChannel);
     };
   }, [eventId, participant]);
 
@@ -360,9 +411,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   };
 
   const handleMarkSpoken = async (entryId: string, participantId: string) => {
-    // Optimistic UI update - immediately remove from local state
-    setQueue(prevQueue => prevQueue.filter(entry => entry.id !== entryId));
-
     try {
       // Add to archive
       const { error: archiveError } = await supabase.from("speaker_archive").insert({
@@ -460,9 +508,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   };
 
   const handleApproveRequest = async (requestId: string, participantId: string) => {
-    // Optimistic update: remove from local state immediately
-    setPendingRequests(prev => prev.filter(req => req.id !== requestId));
-    
     try {
       // Add to queue
       const { error: queueError } = await supabase.from("queue_entries").insert({
@@ -500,9 +545,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   };
 
   const handleRejectRequest = async (requestId: string) => {
-    // Optimistic update: remove from local state immediately
-    setPendingRequests(prev => prev.filter(req => req.id !== requestId));
-    
     try {
       const { error } = await supabase.rpc("delete_speaking_request", {
         p_request_id: requestId,
