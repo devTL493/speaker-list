@@ -271,6 +271,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
         },
         (payload) => {
           console.log("Queue change detected:", payload);
+          
+          // If current participant was added to queue, clear their request flag
+          if (payload.eventType === 'INSERT' && 
+              participant && 
+              payload.new?.participant_id === participant.id) {
+            console.log("Current participant added to queue, clearing hasActiveRequest");
+            setHasActiveRequest(false);
+          }
+          
           fetchQueue();
         }
       )
@@ -311,6 +320,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
         },
         (payload) => {
           console.log("Request change detected:", payload);
+          
+          // If this is a DELETE event for the current participant's request, clear the flag immediately
+          if (payload.eventType === 'DELETE' && 
+              participant && 
+              payload.old?.participant_id === participant.id) {
+            console.log("Current participant's request was deleted, clearing hasActiveRequest");
+            setHasActiveRequest(false);
+          }
+          
           fetchPendingRequests();
           checkActiveRequest();
         }
