@@ -104,13 +104,9 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     fetchData();
 
-    // Subscribe to real-time updates with deterministic channel names
+    // Subscribe to real-time updates with role-based channel names
     const participantsChannel = supabase
-      .channel(`participants-${eventId}`, {
-        config: {
-          broadcast: { self: true },
-        },
-      })
+      .channel(`participants-host-${eventId}`)
       .on(
         "postgres_changes",
         {
@@ -129,11 +125,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       });
 
     const queueChannel = supabase
-      .channel(`queue-${eventId}`, {
-        config: {
-          broadcast: { self: true },
-        },
-      })
+      .channel(`queue-host-${eventId}`)
       .on(
         "postgres_changes",
         {
@@ -152,11 +144,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       });
 
     const requestsChannel = supabase
-      .channel(`requests-${eventId}`, {
-        config: {
-          broadcast: { self: true },
-        },
-      })
+      .channel(`requests-host-${eventId}`)
       .on(
         "postgres_changes",
         {

@@ -260,11 +260,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to queue changes with logging
     const queueChannel = supabase
-      .channel(`queue-${eventId}`, {
-        config: {
-          broadcast: { self: true },
-        },
-      })
+      .channel(`queue-speaker-${eventId}`)
       .on(
         "postgres_changes",
         {
@@ -284,11 +280,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to archive changes
     const archiveChannel = supabase
-      .channel(`archive-${eventId}`, {
-        config: {
-          broadcast: { self: true },
-        },
-      })
+      .channel(`archive-speaker-${eventId}`)
       .on(
         "postgres_changes",
         {
@@ -308,11 +300,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to speaking request changes
     const requestsChannel = supabase
-      .channel(`requests-${eventId}`, {
-        config: {
-          broadcast: { self: true },
-        },
-      })
+      .channel(`requests-speaker-${eventId}`)
       .on(
         "postgres_changes",
         {
@@ -333,11 +321,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to participant changes (when host adds new speakers)
     const participantsChannel = supabase
-      .channel(`participants-${eventId}`, {
-        config: {
-          broadcast: { self: true },
-        },
-      })
+      .channel(`participants-speaker-${eventId}`)
       .on(
         "postgres_changes",
         {
