@@ -191,8 +191,11 @@ export default function Event() {
       <div className="p-6">
         <div className="max-w-6xl mx-auto space-y-6">
         <Card>
-          <CardHeader>
-            <CardTitle className="text-3xl">{event.title}</CardTitle>
+          <CardHeader className="relative">
+            <div className="absolute top-4 right-4">
+              <EventSharing eventId={eventId!} />
+            </div>
+            <CardTitle className="text-3xl pr-12">{event.title}</CardTitle>
             {event.description && (
               <CardDescription className="text-base">{event.description}</CardDescription>
             )}
@@ -215,10 +218,7 @@ export default function Event() {
           </div>
           <div>
             {participant?.role === "host" && (
-              <div className="space-y-4">
-                <EventSharing eventId={eventId!} />
-                <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
-              </div>
+              <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
             )}
           </div>
         </div>
