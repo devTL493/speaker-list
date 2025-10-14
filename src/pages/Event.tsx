@@ -34,11 +34,13 @@ export default function Event() {
   const [event, setEvent] = useState<Event | null>(null);
   const [participant, setParticipant] = useState<Participant | null>(null);
   const [showJoinDialog, setShowJoinDialog] = useState(true);
+  const [isSigningBackIn, setIsSigningBackIn] = useState(false);
   const [joinForm, setJoinForm] = useState({
     name: "",
     role: "speaker" as "host" | "speaker",
     gender: "male" as "male" | "flinta",
     password: "",
+    passphrase: "",
   });
 
   useEffect(() => {
@@ -115,6 +117,7 @@ export default function Event() {
         name: joinForm.name,
         role: joinForm.role,
         gender: joinForm.gender,
+        passphrase: joinForm.passphrase || null,
       })
       .select()
       .single();
@@ -139,6 +142,38 @@ export default function Event() {
     toast({
       title: "Erfolg",
       description: `Beigetreten als ${joinForm.role === "host" ? "Host" : "Redner*in"}`,
+    });
+  };
+
+  const handleSignBackIn = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (!event || !joinForm.name || !joinForm.passphrase) return;
+
+    const { data, error } = await supabase
+      .from("participants")
+      .select("*")
+      .eq("event_id", eventId)
+      .eq("name", joinForm.name)
+      .eq("passphrase", joinForm.passphrase)
+      .single();
+
+    if (error || !data) {
+      toast({
+        title: "Fehler",
+        description: "Name oder Passwort falsch",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setParticipant(data);
+    setShowJoinDialog(false);
+    localStorage.setItem(`participant_${eventId}`, data.id);
+
+    toast({
+      title: "Willkommen zurück!",
+      description: `Angemeldet als ${data.name}`,
     });
   };
 
@@ -193,10 +228,56 @@ export default function Event() {
       <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Veranstaltung beitreten</DialogTitle>
-            <DialogDescription>Geben Sie Ihre Details ein, um an der Diskussion teilzunehmen</DialogDescription>
+            <DialogTitle>
+              {isSigningBackIn ? "Wieder anmelden" : "Veranstaltung beitreten"}
+            </DialogTitle>
+            <DialogDescription>
+              {isSigningBackIn 
+                ? "Melden Sie sich mit Ihrem Namen und Passwort an"
+                : "Geben Sie Ihre Details ein, um an der Diskussion teilzunehmen"}
+            </DialogDescription>
           </DialogHeader>
-          <form onSubmit={handleJoin} className="space-y-4">
+
+          {isSigningBackIn ? (
+            <form onSubmit={handleSignBackIn} className="space-y-4">
+              <div>
+                <Label htmlFor="signin-name">Ihr Name *</Label>
+                <Input
+                  id="signin-name"
+                  required
+                  value={joinForm.name}
+                  onChange={(e) => setJoinForm({ ...joinForm, name: e.target.value })}
+                  placeholder="Geben Sie Ihren Namen ein"
+                />
+              </div>
+              <div>
+                <Label htmlFor="signin-passphrase">Passwort *</Label>
+                <Input
+                  id="signin-passphrase"
+                  type="password"
+                  required
+                  value={joinForm.passphrase}
+                  onChange={(e) => setJoinForm({ ...joinForm, passphrase: e.target.value })}
+                  placeholder="Ihr Passwort"
+                />
+              </div>
+              <Button type="submit" className="w-full">
+                Anmelden
+              </Button>
+              <Button 
+                type="button" 
+                variant="ghost" 
+                className="w-full"
+                onClick={() => {
+                  setIsSigningBackIn(false);
+                  setJoinForm({ ...joinForm, name: "", passphrase: "" });
+                }}
+              >
+                Neu beitreten
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleJoin} className="space-y-4">
             <div>
               <Label htmlFor="name">Ihr Name *</Label>
               <Input
@@ -253,10 +334,41 @@ export default function Event() {
                 FLINTA: Frauen, Lesben, Inter, Nicht-binäre, Trans, Agender Personen
               </p>
             </div>
+            <div>
+              <Label htmlFor="passphrase">Passwort (optional)</Label>
+              <Input
+                id="passphrase"
+                type="password"
+                value={joinForm.passphrase}
+                onChange={(e) => setJoinForm({ ...joinForm, passphrase: e.target.value })}
+                placeholder="Zum Wiederanmelden"
+              />
+              <p className="text-xs text-muted-foreground mt-1">
+                Setzen Sie ein Passwort, um sich später wieder anmelden zu können
+              </p>
+            </div>
             <Button type="submit" className="w-full">
               Veranstaltung beitreten
             </Button>
+            <Button 
+              type="button" 
+              variant="ghost" 
+              className="w-full"
+              onClick={() => {
+                setIsSigningBackIn(true);
+                setJoinForm({ 
+                  name: "", 
+                  role: "speaker", 
+                  gender: "male", 
+                  password: "",
+                  passphrase: "" 
+                });
+              }}
+            >
+              Bereits registriert? Hier anmelden
+            </Button>
           </form>
+          )}
         </DialogContent>
       </Dialog>
     </div>

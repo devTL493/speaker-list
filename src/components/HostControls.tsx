@@ -4,6 +4,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus, UserCheck, UserX } from "lucide-react";
 
@@ -45,6 +49,11 @@ export function HostControls({ eventId, speakingMode }: Props) {
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [requests, setRequests] = useState<SpeakingRequest[]>([]);
+  const [showAddDialog, setShowAddDialog] = useState(false);
+  const [newSpeaker, setNewSpeaker] = useState({
+    name: "",
+    gender: "flinta" as "male" | "flinta",
+  });
 
   const fetchData = async () => {
     // Fetch all participants (speakers only, not hosts)
@@ -203,6 +212,41 @@ export function HostControls({ eventId, speakingMode }: Props) {
     });
   };
 
+  const handleCreateSpeaker = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const { data, error } = await supabase
+      .from("participants")
+      .insert({
+        event_id: eventId,
+        name: newSpeaker.name,
+        role: "speaker",
+        gender: newSpeaker.gender,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      toast({
+        title: "Fehler",
+        description: error.message.includes("duplicate")
+          ? "Dieser Name ist bereits vergeben"
+          : "Konnte Redner*in nicht erstellen",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setShowAddDialog(false);
+    setNewSpeaker({ name: "", gender: "flinta" });
+    await fetchData();
+
+    toast({
+      title: "Erfolg",
+      description: `${data.name} wurde zur Lobby hinzugefügt`,
+    });
+  };
+
   // Get participants not in queue (lobby)
   const participantsInQueue = queue.map((entry) => entry.participant.id);
   const lobbyParticipants = participants.filter(
@@ -233,6 +277,15 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
 
           <TabsContent value="lobby" className="space-y-2 mt-4">
+            <Button
+              onClick={() => setShowAddDialog(true)}
+              className="w-full mb-3"
+              variant="outline"
+            >
+              <UserPlus className="h-4 w-4 mr-2" />
+              Redner*in manuell hinzufügen
+            </Button>
+            
             {lobbyParticipants.map((participant) => (
               <div
                 key={participant.id}
@@ -299,6 +352,55 @@ export function HostControls({ eventId, speakingMode }: Props) {
           </TabsContent>
         </Tabs>
       </CardContent>
+
+      <Dialog open={showAddDialog} onOpenChange={setShowAddDialog}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Redner*in hinzufügen</DialogTitle>
+            <DialogDescription>
+              Fügen Sie eine neue Person zur Lobby hinzu
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleCreateSpeaker} className="space-y-4">
+            <div>
+              <Label htmlFor="speaker-name">Name *</Label>
+              <Input
+                id="speaker-name"
+                required
+                value={newSpeaker.name}
+                onChange={(e) => setNewSpeaker({ ...newSpeaker, name: e.target.value })}
+                placeholder="Name eingeben"
+              />
+            </div>
+            <div>
+              <Label htmlFor="speaker-gender">Geschlecht *</Label>
+              <Select
+                value={newSpeaker.gender}
+                onValueChange={(value: "male" | "flinta") => setNewSpeaker({ ...newSpeaker, gender: value })}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="flinta">FLINTA</SelectItem>
+                  <SelectItem value="male">Männlich</SelectItem>
+                </SelectContent>
+              </Select>
+              <p className="text-xs text-muted-foreground mt-1">
+                FLINTA: Frauen, Lesben, Inter, Nicht-binäre, Trans, Agender Personen
+              </p>
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setShowAddDialog(false)} className="flex-1">
+                Abbrechen
+              </Button>
+              <Button type="submit" className="flex-1">
+                Hinzufügen
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }

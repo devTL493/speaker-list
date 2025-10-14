@@ -86,6 +86,7 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender_type"]
           id: string
           name: string
+          passphrase: string | null
           role: Database["public"]["Enums"]["participant_role"]
         }
         Insert: {
@@ -94,6 +95,7 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender_type"]
           id?: string
           name: string
+          passphrase?: string | null
           role?: Database["public"]["Enums"]["participant_role"]
         }
         Update: {
@@ -102,6 +104,7 @@ export type Database = {
           gender?: Database["public"]["Enums"]["gender_type"]
           id?: string
           name?: string
+          passphrase?: string | null
           role?: Database["public"]["Enums"]["participant_role"]
         }
         Relationships: [
