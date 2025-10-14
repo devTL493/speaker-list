@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive } from "lucide-react";
+import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock } from "lucide-react";
 import {
   DndContext,
   closestCenter,
@@ -49,6 +49,22 @@ type ArchiveEntry = {
     gender: "male" | "flinta";
   };
   spoke_at: string;
+};
+
+type PendingRequest = {
+  id: string;
+  participant: {
+    id: string;
+    name: string;
+    gender: "male" | "flinta";
+  };
+  created_at: string;
+};
+
+type UnifiedQueueItem = {
+  type: "confirmed" | "pending";
+  position: number;
+  data: QueueEntry | PendingRequest;
 };
 
 type Props = {
@@ -146,6 +162,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   const { toast } = useToast();
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [archive, setArchive] = useState<ArchiveEntry[]>([]);
+  const [pendingRequests, setPendingRequests] = useState<PendingRequest[]>([]);
   const [hasActiveRequest, setHasActiveRequest] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
 
@@ -201,6 +218,25 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       setArchive(data as any);
     };
 
+    const fetchPendingRequests = async () => {
+      const { data, error } = await supabase
+        .from("speaking_requests")
+        .select(`
+          id,
+          created_at,
+          participant:participants(id, name, gender)
+        `)
+        .eq("event_id", eventId)
+        .eq("status", "pending");
+
+      if (error) {
+        console.error("Error fetching pending requests:", error);
+        return;
+      }
+
+      setPendingRequests(data as any);
+    };
+
     const checkActiveRequest = async () => {
       if (!participant) return;
       
@@ -217,6 +253,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     fetchQueue();
     fetchArchive();
+    fetchPendingRequests();
     checkActiveRequest();
 
     const queueChannel = supabase
@@ -262,6 +299,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
           filter: `event_id=eq.${eventId}`,
         },
         () => {
+          fetchPendingRequests();
           checkActiveRequest();
         }
       )
@@ -377,8 +415,42 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
     });
   };
 
+  const handleApproveRequest = async (requestId: string, participantId: string) => {
+    // Add to queue
+    await supabase.from("queue_entries").insert({
+      event_id: eventId,
+      participant_id: participantId,
+      position: queue.length + 1,
+    });
+
+    // Delete the request
+    await supabase.from("speaking_requests").delete().eq("id", requestId);
+
+    // Trigger reorder
+    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+    toast({
+      title: "Redewunsch akzeptiert",
+      description: "Teilnehmer*in wurde zur Redeliste hinzugefügt",
+    });
+  };
+
+  const handleRejectRequest = async (requestId: string) => {
+    await supabase.from("speaking_requests").delete().eq("id", requestId);
+
+    toast({
+      title: "Redewunsch abgelehnt",
+      description: "Der Redewunsch wurde abgelehnt",
+    });
+  };
+
   const currentSpeaker = queue.find((entry) => entry.is_speaking);
   const upcomingQueue = queue.filter((entry) => !entry.is_speaking);
+
+  // Filter pending requests based on role
+  const visiblePendingRequests = isHost 
+    ? pendingRequests 
+    : pendingRequests.filter(req => req.participant.id === participant?.id);
 
   return (
     <Card>
@@ -508,7 +580,58 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
                   </div>
                 ))
               )}
-              {upcomingQueue.length === 0 && (
+              
+              {/* Pending Requests Section */}
+              {visiblePendingRequests.length > 0 && (
+                <div className="space-y-2 mt-4">
+                  <p className="text-sm font-medium text-amber-600 dark:text-amber-400 flex items-center gap-2">
+                    <Clock className="h-4 w-4" />
+                    {isHost ? "Ausstehende Redewünsche" : "Dein Redewunsch"}
+                  </p>
+                  {visiblePendingRequests.map((request) => (
+                    <div
+                      key={request.id}
+                      className="flex items-center gap-2 p-2 sm:p-3 bg-amber-500/10 border-2 border-dashed border-amber-500/30 rounded-lg opacity-80"
+                    >
+                      <div className="flex-1">
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium text-sm">{request.participant.name}</p>
+                          <Badge variant="secondary" className="text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                            ⏳ Ausstehend
+                          </Badge>
+                        </div>
+                        <Badge variant="outline" className="text-xs mt-1">
+                          {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                        </Badge>
+                      </div>
+                      {isHost && (
+                        <div className="flex gap-1">
+                          <Button
+                            size="sm"
+                            variant="default"
+                            onClick={() => handleApproveRequest(request.id, request.participant.id)}
+                            className="h-8 w-8 p-0 bg-green-600 hover:bg-green-700"
+                            title="Akzeptieren"
+                          >
+                            <UserCheck className="h-3 w-3" />
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => handleRejectRequest(request.id)}
+                            className="h-8 w-8 p-0"
+                            title="Ablehnen"
+                          >
+                            <UserX className="h-3 w-3" />
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+              
+              {upcomingQueue.length === 0 && visiblePendingRequests.length === 0 && (
                 <p className="text-sm text-muted-foreground text-center py-8">
                   Niemand in der Redeliste
                 </p>
