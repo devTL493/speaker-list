@@ -465,15 +465,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
     const isFirstTime = !archive.some(a => a.participant_id === request.participant.id);
     const isFlinta = request.participant.gender === 'flinta';
 
-    // Count speakers by category in current queue
+    // Separate queue into priority categories
     const flintaFirstTime = upcomingQueue.filter(q => {
       const inArchive = archive.some(a => a.participant_id === q.participant.id);
       return q.participant.gender === 'flinta' && !inArchive;
-    });
-
-    const maleFirstTime = upcomingQueue.filter(q => {
-      const inArchive = archive.some(a => a.participant_id === q.participant.id);
-      return q.participant.gender === 'male' && !inArchive;
     });
 
     const flintaRepeat = upcomingQueue.filter(q => {
@@ -481,35 +476,47 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       return q.participant.gender === 'flinta' && inArchive;
     });
 
+    const maleFirstTime = upcomingQueue.filter(q => {
+      const inArchive = archive.some(a => a.participant_id === q.participant.id);
+      return q.participant.gender === 'male' && !inArchive;
+    });
+
     const maleRepeat = upcomingQueue.filter(q => {
       const inArchive = archive.some(a => a.participant_id === q.participant.id);
       return q.participant.gender === 'male' && inArchive;
     });
 
-    // Apply quota logic
+    // Priority 1: FLINTA first-time (absolute priority, all at start)
     if (isFlinta && isFirstTime) {
-      // FLINTA first-timers go to the front
       return flintaFirstTime.length + 1;
     }
 
-    if (!isFlinta && isFirstTime) {
-      // Male first-timers after FLINTA first-timers, then alternate with FLINTA repeat
-      const basePosition = flintaFirstTime.length + 1;
-      const alternatingPosition = Math.floor((maleFirstTime.length + maleRepeat.length + flintaRepeat.length) / 2) + maleFirstTime.length;
-      return basePosition + alternatingPosition;
-    }
+    // Base position: after all FLINTA first-timers
+    const basePosition = flintaFirstTime.length;
 
+    // After FLINTA first-timers, we alternate A-B-A-B:
+    // A = FLINTA repeat, B = males (first-time before repeat within males)
+    
     if (isFlinta && !isFirstTime) {
-      // FLINTA repeat alternate with males
-      const basePosition = flintaFirstTime.length + 1;
-      const alternatingPosition = flintaRepeat.length * 2;
-      return basePosition + alternatingPosition;
+      // FLINTA repeat speakers take positions: base+1, base+3, base+5...
+      return basePosition + (flintaRepeat.length * 2) + 1;
     }
 
-    // Male repeat alternate with FLINTA repeat
-    const basePosition = flintaFirstTime.length + 1;
-    const alternatingPosition = maleRepeat.length * 2 + 1;
-    return basePosition + alternatingPosition;
+    // Males alternate with FLINTA repeat in positions: base+2, base+4, base+6...
+    // Within male positions, first-time comes before repeat
+    
+    if (!isFlinta && isFirstTime) {
+      // Male first-time: calculate position
+      const maleFirstTimeAhead = maleFirstTime.length;
+      // Each male position needs a FLINTA repeat before it (if available)
+      const flintaRepeatAhead = Math.min(flintaRepeat.length, maleFirstTimeAhead + 1);
+      return basePosition + flintaRepeatAhead + maleFirstTimeAhead + 1;
+    }
+
+    // Male repeat: last priority
+    const totalMalesAhead = maleFirstTime.length + maleRepeat.length;
+    const flintaRepeatAhead = Math.min(flintaRepeat.length, totalMalesAhead + 1);
+    return basePosition + flintaRepeatAhead + totalMalesAhead + 1;
   };
 
   // Create unified queue with tentative positions for pending requests
