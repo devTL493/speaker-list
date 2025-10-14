@@ -209,12 +209,13 @@ export function HostControls({ eventId, speakingMode }: Props) {
         await supabase.rpc("reorder_queue", { p_event_id: eventId });
       }
 
-      await fetchData();
-
       toast({
         title: "Redewunsch akzeptiert",
         description: "Teilnehmer*in wurde zur Redeliste hinzugefügt",
       });
+      
+      // Immediately refetch to ensure UI is in sync
+      await fetchData();
     } catch (error) {
       console.error("Error approving request:", error);
       toast({
@@ -222,6 +223,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
         description: "Konnte Redewunsch nicht akzeptieren",
         variant: "destructive",
       });
+      // Refetch on error to restore correct state
+      await fetchData();
     }
   };
 
@@ -238,12 +241,13 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
       if (error) throw error;
 
-      await fetchData();
-
       toast({
         title: "Redewunsch abgelehnt",
         description: "Der Redewunsch wurde abgelehnt",
       });
+      
+      // Immediately refetch to ensure UI is in sync
+      await fetchData();
     } catch (error) {
       console.error("Error rejecting request:", error);
       toast({
@@ -251,6 +255,8 @@ export function HostControls({ eventId, speakingMode }: Props) {
         description: "Konnte Redewunsch nicht ablehnen",
         variant: "destructive",
       });
+      // Refetch on error to restore correct state
+      await fetchData();
     }
   };
 

@@ -509,6 +509,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
   const handleApproveRequest = async (requestId: string, participantId: string) => {
     try {
+      // Optimistically remove from UI immediately
+      setPendingRequests(prev => prev.filter(req => req.id !== requestId));
+      
       // Add to queue
       const { error: queueError } = await supabase.from("queue_entries").insert({
         event_id: eventId,
@@ -516,7 +519,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
         position: queue.length + 1,
       });
 
-      if (queueError) throw queueError;
+      if (queueError) {
+        // Rollback on error
+        setPendingRequests(prev => [...prev].sort((a, b) => 
+          new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+        ));
+        throw queueError;
+      }
 
       // Delete the request using secure function
       const { error: deleteError } = await supabase.rpc("delete_speaking_request", {
@@ -536,6 +545,19 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       });
     } catch (error) {
       console.error("Error approving request:", error);
+      // Refetch to ensure correct state
+      const { data } = await supabase
+        .from("speaking_requests")
+        .select(`
+          id,
+          created_at,
+          participant:participants(id, name, gender)
+        `)
+        .eq("event_id", eventId)
+        .eq("status", "pending");
+      
+      if (data) setPendingRequests(data as any);
+      
       toast({
         title: "Fehler",
         description: "Konnte Redewunsch nicht akzeptieren",
@@ -546,13 +568,30 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
   const handleRejectRequest = async (requestId: string) => {
     try {
+      // Optimistically remove from UI immediately
+      setPendingRequests(prev => prev.filter(req => req.id !== requestId));
+      
       const { error } = await supabase.rpc("delete_speaking_request", {
         p_request_id: requestId,
         p_host_participant_id: participant?.id,
         p_event_id: eventId,
       });
 
-      if (error) throw error;
+      if (error) {
+        // Rollback on error - refetch correct state
+        const { data } = await supabase
+          .from("speaking_requests")
+          .select(`
+            id,
+            created_at,
+            participant:participants(id, name, gender)
+          `)
+          .eq("event_id", eventId)
+          .eq("status", "pending");
+        
+        if (data) setPendingRequests(data as any);
+        throw error;
+      }
 
       toast({
         title: "Redewunsch abgelehnt",
