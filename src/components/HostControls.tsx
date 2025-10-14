@@ -104,9 +104,9 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     fetchData();
 
-    // Subscribe to real-time updates with unique channel names
+    // Subscribe to real-time updates with deterministic channel names
     const participantsChannel = supabase
-      .channel(`participants-host-${eventId}-${Math.random()}`, {
+      .channel(`participants-${eventId}`, {
         config: {
           broadcast: { self: true },
         },
@@ -129,7 +129,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       });
 
     const queueChannel = supabase
-      .channel(`queue-host-view-${eventId}-${Math.random()}`, {
+      .channel(`queue-${eventId}`, {
         config: {
           broadcast: { self: true },
         },
@@ -152,7 +152,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       });
 
     const requestsChannel = supabase
-      .channel(`requests-host-view-${eventId}-${Math.random()}`, {
+      .channel(`requests-${eventId}`, {
         config: {
           broadcast: { self: true },
         },

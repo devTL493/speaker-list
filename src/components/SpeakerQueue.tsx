@@ -260,7 +260,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to queue changes with logging
     const queueChannel = supabase
-      .channel(`queue-speaker-${eventId}-${Math.random()}`, {
+      .channel(`queue-${eventId}`, {
         config: {
           broadcast: { self: true },
         },
@@ -284,7 +284,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to archive changes
     const archiveChannel = supabase
-      .channel(`archive-speaker-${eventId}-${Math.random()}`, {
+      .channel(`archive-${eventId}`, {
         config: {
           broadcast: { self: true },
         },
@@ -308,7 +308,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to speaking request changes
     const requestsChannel = supabase
-      .channel(`requests-speaker-${eventId}-${Math.random()}`, {
+      .channel(`requests-${eventId}`, {
         config: {
           broadcast: { self: true },
         },
@@ -333,7 +333,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
     // Subscribe to participant changes (when host adds new speakers)
     const participantsChannel = supabase
-      .channel(`participants-speaker-${eventId}-${Math.random()}`, {
+      .channel(`participants-${eventId}`, {
         config: {
           broadcast: { self: true },
         },
