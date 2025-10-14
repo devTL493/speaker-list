@@ -44,6 +44,7 @@ type Participant = {
 
 type ArchiveEntry = {
   id: string;
+  participant_id: string;
   participant: {
     name: string;
     gender: "male" | "flinta";
@@ -204,6 +205,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
         .from("speaker_archive")
         .select(`
           id,
+          participant_id,
           spoke_at,
           participant:participants(name, gender)
         `)
@@ -416,6 +418,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   };
 
   const handleApproveRequest = async (requestId: string, participantId: string) => {
+    // Optimistic update: remove from local state immediately
+    setPendingRequests(prev => prev.filter(req => req.id !== requestId));
+    
     // Add to queue
     await supabase.from("queue_entries").insert({
       event_id: eventId,
@@ -436,6 +441,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   };
 
   const handleRejectRequest = async (requestId: string) => {
+    // Optimistic update: remove from local state immediately
+    setPendingRequests(prev => prev.filter(req => req.id !== requestId));
+    
     await supabase.from("speaking_requests").delete().eq("id", requestId);
 
     toast({
@@ -451,6 +459,75 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   const visiblePendingRequests = isHost 
     ? pendingRequests 
     : pendingRequests.filter(req => req.participant.id === participant?.id);
+
+  // Calculate tentative position for a pending request based on quota rules
+  const calculateTentativePosition = (request: PendingRequest): number => {
+    const isFirstTime = !archive.some(a => a.participant_id === request.participant.id);
+    const isFlinta = request.participant.gender === 'flinta';
+
+    // Count speakers by category in current queue
+    const flintaFirstTime = upcomingQueue.filter(q => {
+      const inArchive = archive.some(a => a.participant_id === q.participant.id);
+      return q.participant.gender === 'flinta' && !inArchive;
+    });
+
+    const maleFirstTime = upcomingQueue.filter(q => {
+      const inArchive = archive.some(a => a.participant_id === q.participant.id);
+      return q.participant.gender === 'male' && !inArchive;
+    });
+
+    const flintaRepeat = upcomingQueue.filter(q => {
+      const inArchive = archive.some(a => a.participant_id === q.participant.id);
+      return q.participant.gender === 'flinta' && inArchive;
+    });
+
+    const maleRepeat = upcomingQueue.filter(q => {
+      const inArchive = archive.some(a => a.participant_id === q.participant.id);
+      return q.participant.gender === 'male' && inArchive;
+    });
+
+    // Apply quota logic
+    if (isFlinta && isFirstTime) {
+      // FLINTA first-timers go to the front
+      return flintaFirstTime.length + 1;
+    }
+
+    if (!isFlinta && isFirstTime) {
+      // Male first-timers after FLINTA first-timers, then alternate with FLINTA repeat
+      const basePosition = flintaFirstTime.length + 1;
+      const alternatingPosition = Math.floor((maleFirstTime.length + maleRepeat.length + flintaRepeat.length) / 2) + maleFirstTime.length;
+      return basePosition + alternatingPosition;
+    }
+
+    if (isFlinta && !isFirstTime) {
+      // FLINTA repeat alternate with males
+      const basePosition = flintaFirstTime.length + 1;
+      const alternatingPosition = flintaRepeat.length * 2;
+      return basePosition + alternatingPosition;
+    }
+
+    // Male repeat alternate with FLINTA repeat
+    const basePosition = flintaFirstTime.length + 1;
+    const alternatingPosition = maleRepeat.length * 2 + 1;
+    return basePosition + alternatingPosition;
+  };
+
+  // Create unified queue with tentative positions for pending requests
+  const unifiedQueue: UnifiedQueueItem[] = [
+    ...upcomingQueue.map((entry, idx) => ({
+      type: 'confirmed' as const,
+      position: idx + 1,
+      data: entry
+    })),
+    ...visiblePendingRequests.map(request => ({
+      type: 'pending' as const,
+      position: calculateTentativePosition(request),
+      data: request
+    }))
+  ];
+
+  // Sort by position
+  unifiedQueue.sort((a, b) => a.position - b.position);
 
   return (
     <Card>
@@ -546,92 +623,120 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
                   onDragEnd={handleDragEnd}
                 >
                   <SortableContext
-                    items={upcomingQueue.map(e => e.id)}
+                    items={unifiedQueue.filter(item => item.type === 'confirmed').map(item => (item.data as QueueEntry).id)}
                     strategy={verticalListSortingStrategy}
                   >
-                    {upcomingQueue.map((entry, index) => (
-                      <SortableQueueItem
-                        key={entry.id}
-                        entry={entry}
-                        index={index}
-                        isHost={isHost}
-                        onStartSpeaking={handleStartSpeaking}
-                        onMarkSpoken={handleMarkSpoken}
-                        onRemove={handleRemoveFromQueue}
-                      />
-                    ))}
+                    {unifiedQueue.map((item) => {
+                      if (item.type === 'confirmed') {
+                        const entry = item.data as QueueEntry;
+                        return (
+                          <SortableQueueItem
+                            key={entry.id}
+                            entry={entry}
+                            index={item.position - 1}
+                            isHost={isHost}
+                            onStartSpeaking={handleStartSpeaking}
+                            onMarkSpoken={handleMarkSpoken}
+                            onRemove={handleRemoveFromQueue}
+                          />
+                        );
+                      } else {
+                        // Pending request - not draggable
+                        const request = item.data as PendingRequest;
+                        return (
+                          <div
+                            key={request.id}
+                            className="flex items-center gap-2 p-2 sm:p-3 bg-amber-500/10 border-2 border-dashed border-amber-500/30 rounded-lg opacity-80"
+                          >
+                            <span className="text-sm font-bold text-muted-foreground w-6">
+                              #{item.position}
+                            </span>
+                            <div className="flex-1">
+                              <div className="flex items-center gap-2">
+                                <p className="font-medium text-sm">{request.participant.name}</p>
+                                <Badge variant="secondary" className="text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                                  ⏳ Ausstehend
+                                </Badge>
+                              </div>
+                              <Badge variant="outline" className="text-xs mt-1">
+                                {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                              </Badge>
+                            </div>
+                            <div className="flex gap-1">
+                              <Button
+                                size="sm"
+                                variant="default"
+                                onClick={() => handleApproveRequest(request.id, request.participant.id)}
+                                className="h-8 w-8 p-0 bg-green-600 hover:bg-green-700"
+                                title="Akzeptieren"
+                              >
+                                <UserCheck className="h-3 w-3" />
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="destructive"
+                                onClick={() => handleRejectRequest(request.id)}
+                                className="h-8 w-8 p-0"
+                                title="Ablehnen"
+                              >
+                                <UserX className="h-3 w-3" />
+                              </Button>
+                            </div>
+                          </div>
+                        );
+                      }
+                    })}
                   </SortableContext>
                 </DndContext>
               ) : (
-                upcomingQueue.map((entry, index) => (
-                  <div
-                    key={entry.id}
-                    className="flex items-center gap-3 p-3 bg-accent/50 rounded-lg"
-                  >
-                    <span className="text-sm font-bold text-muted-foreground w-6">
-                      #{index + 1}
-                    </span>
-                    <div className="flex-1">
-                      <p className="font-medium">{entry.participant.name}</p>
-                      <Badge variant="outline" className="text-xs mt-1">
-                        {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                      </Badge>
-                    </div>
-                  </div>
-                ))
-              )}
-              
-              {/* Pending Requests Section */}
-              {visiblePendingRequests.length > 0 && (
-                <div className="space-y-2 mt-4">
-                  <p className="text-sm font-medium text-amber-600 dark:text-amber-400 flex items-center gap-2">
-                    <Clock className="h-4 w-4" />
-                    {isHost ? "Ausstehende Redewünsche" : "Dein Redewunsch"}
-                  </p>
-                  {visiblePendingRequests.map((request) => (
-                    <div
-                      key={request.id}
-                      className="flex items-center gap-2 p-2 sm:p-3 bg-amber-500/10 border-2 border-dashed border-amber-500/30 rounded-lg opacity-80"
-                    >
-                      <div className="flex-1">
-                        <div className="flex items-center gap-2">
-                          <p className="font-medium text-sm">{request.participant.name}</p>
-                          <Badge variant="secondary" className="text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300">
-                            ⏳ Ausstehend
+                unifiedQueue.map((item) => {
+                  if (item.type === 'confirmed') {
+                    const entry = item.data as QueueEntry;
+                    return (
+                      <div
+                        key={entry.id}
+                        className="flex items-center gap-3 p-3 bg-accent/50 rounded-lg"
+                      >
+                        <span className="text-sm font-bold text-muted-foreground w-6">
+                          #{item.position}
+                        </span>
+                        <div className="flex-1">
+                          <p className="font-medium">{entry.participant.name}</p>
+                          <Badge variant="outline" className="text-xs mt-1">
+                            {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
                         </div>
-                        <Badge variant="outline" className="text-xs mt-1">
-                          {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                        </Badge>
                       </div>
-                      {isHost && (
-                        <div className="flex gap-1">
-                          <Button
-                            size="sm"
-                            variant="default"
-                            onClick={() => handleApproveRequest(request.id, request.participant.id)}
-                            className="h-8 w-8 p-0 bg-green-600 hover:bg-green-700"
-                            title="Akzeptieren"
-                          >
-                            <UserCheck className="h-3 w-3" />
-                          </Button>
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => handleRejectRequest(request.id)}
-                            className="h-8 w-8 p-0"
-                            title="Ablehnen"
-                          >
-                            <UserX className="h-3 w-3" />
-                          </Button>
+                    );
+                  } else {
+                    // Pending request for guest view
+                    const request = item.data as PendingRequest;
+                    return (
+                      <div
+                        key={request.id}
+                        className="flex items-center gap-3 p-3 bg-amber-500/10 border-2 border-dashed border-amber-500/30 rounded-lg opacity-80"
+                      >
+                        <span className="text-sm font-bold text-muted-foreground w-6">
+                          #{item.position}
+                        </span>
+                        <div className="flex-1">
+                          <div className="flex items-center gap-2">
+                            <p className="font-medium">{request.participant.name}</p>
+                            <Badge variant="secondary" className="text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300">
+                              ⏳ Ausstehend
+                            </Badge>
+                          </div>
+                          <Badge variant="outline" className="text-xs mt-1">
+                            {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                          </Badge>
                         </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
+                      </div>
+                    );
+                  }
+                })
               )}
               
-              {upcomingQueue.length === 0 && visiblePendingRequests.length === 0 && (
+              {unifiedQueue.length === 0 && (
                 <p className="text-sm text-muted-foreground text-center py-8">
                   Niemand in der Redeliste
                 </p>
