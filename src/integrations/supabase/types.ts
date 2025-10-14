@@ -306,6 +306,22 @@ export type Database = {
       }
     }
     Functions: {
+      delete_queue_entry: {
+        Args: {
+          p_entry_id: string
+          p_event_id: string
+          p_host_participant_id: string
+        }
+        Returns: undefined
+      }
+      delete_speaking_request: {
+        Args: {
+          p_event_id: string
+          p_host_participant_id: string
+          p_request_id: string
+        }
+        Returns: undefined
+      }
       join_event_as_host: {
         Args: {
           p_event_id: string
@@ -328,6 +344,19 @@ export type Database = {
       reorder_queue: {
         Args: { p_event_id: string }
         Returns: undefined
+      }
+      update_queue_entry_speaking: {
+        Args: {
+          p_entry_id: string
+          p_event_id: string
+          p_host_participant_id: string
+          p_is_speaking: boolean
+        }
+        Returns: undefined
+      }
+      verify_host: {
+        Args: { p_event_id: string; p_participant_id: string }
+        Returns: boolean
       }
     }
     Enums: {

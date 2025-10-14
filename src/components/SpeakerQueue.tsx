@@ -335,50 +335,92 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
   };
 
   const handleStartSpeaking = async (entryId: string) => {
-    await supabase
-      .from("queue_entries")
-      .update({ is_speaking: false })
-      .eq("event_id", eventId);
+    try {
+      const { error } = await supabase.rpc("update_queue_entry_speaking", {
+        p_entry_id: entryId,
+        p_host_participant_id: participant?.id,
+        p_event_id: eventId,
+        p_is_speaking: true,
+      });
 
-    await supabase
-      .from("queue_entries")
-      .update({ is_speaking: true })
-      .eq("id", entryId);
+      if (error) throw error;
 
-    toast({
-      title: "Redner*in aktiv",
-      description: "Der/Die Redner*in ist jetzt aktiv",
-    });
+      toast({
+        title: "Redner*in aktiv",
+        description: "Der/Die Redner*in ist jetzt aktiv",
+      });
+    } catch (error) {
+      console.error("Error starting speaker:", error);
+      toast({
+        title: "Fehler",
+        description: "Konnte Redner*in nicht aktivieren",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleMarkSpoken = async (entryId: string, participantId: string) => {
     // Optimistic UI update - immediately remove from local state
     setQueue(prevQueue => prevQueue.filter(entry => entry.id !== entryId));
 
-    // Perform database operations
-    await supabase.from("speaker_archive").insert({
-      event_id: eventId,
-      participant_id: participantId,
-    });
+    try {
+      // Add to archive
+      const { error: archiveError } = await supabase.from("speaker_archive").insert({
+        event_id: eventId,
+        participant_id: participantId,
+      });
 
-    await supabase.from("queue_entries").delete().eq("id", entryId);
-    
-    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+      if (archiveError) throw archiveError;
 
-    toast({
-      title: "Als gesprochen markiert",
-      description: "Der/Die Redner*in kann jetzt erneut hinzugefügt werden",
-    });
+      // Remove from queue using secure function
+      const { error: deleteError } = await supabase.rpc("delete_queue_entry", {
+        p_entry_id: entryId,
+        p_host_participant_id: participant?.id,
+        p_event_id: eventId,
+      });
+
+      if (deleteError) throw deleteError;
+      
+      await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+      toast({
+        title: "Als gesprochen markiert",
+        description: "Der/Die Redner*in kann jetzt erneut hinzugefügt werden",
+      });
+    } catch (error) {
+      console.error("Error marking as spoken:", error);
+      toast({
+        title: "Fehler",
+        description: "Konnte nicht als gesprochen markieren",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleRemoveFromQueue = async (entryId: string) => {
-    await supabase.from("queue_entries").delete().eq("id", entryId);
-    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+    try {
+      const { error } = await supabase.rpc("delete_queue_entry", {
+        p_entry_id: entryId,
+        p_host_participant_id: participant?.id,
+        p_event_id: eventId,
+      });
 
-    toast({
-      title: "Aus der Liste entfernt",
-      description: "Der/Die Redner*in wurde aus der Redeliste entfernt",
-    });
+      if (error) throw error;
+
+      await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+      toast({
+        title: "Aus der Liste entfernt",
+        description: "Der/Die Redner*in wurde aus der Redeliste entfernt",
+      });
+    } catch (error) {
+      console.error("Error removing from queue:", error);
+      toast({
+        title: "Fehler",
+        description: "Konnte nicht aus der Liste entfernen",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleReorderByMode = async () => {
@@ -421,35 +463,67 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
     // Optimistic update: remove from local state immediately
     setPendingRequests(prev => prev.filter(req => req.id !== requestId));
     
-    // Add to queue
-    await supabase.from("queue_entries").insert({
-      event_id: eventId,
-      participant_id: participantId,
-      position: queue.length + 1,
-    });
+    try {
+      // Add to queue
+      const { error: queueError } = await supabase.from("queue_entries").insert({
+        event_id: eventId,
+        participant_id: participantId,
+        position: queue.length + 1,
+      });
 
-    // Delete the request
-    await supabase.from("speaking_requests").delete().eq("id", requestId);
+      if (queueError) throw queueError;
 
-    // Trigger reorder
-    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+      // Delete the request using secure function
+      const { error: deleteError } = await supabase.rpc("delete_speaking_request", {
+        p_request_id: requestId,
+        p_host_participant_id: participant?.id,
+        p_event_id: eventId,
+      });
 
-    toast({
-      title: "Redewunsch akzeptiert",
-      description: "Teilnehmer*in wurde zur Redeliste hinzugefügt",
-    });
+      if (deleteError) throw deleteError;
+
+      // Trigger reorder
+      await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+      toast({
+        title: "Redewunsch akzeptiert",
+        description: "Teilnehmer*in wurde zur Redeliste hinzugefügt",
+      });
+    } catch (error) {
+      console.error("Error approving request:", error);
+      toast({
+        title: "Fehler",
+        description: "Konnte Redewunsch nicht akzeptieren",
+        variant: "destructive",
+      });
+    }
   };
 
   const handleRejectRequest = async (requestId: string) => {
     // Optimistic update: remove from local state immediately
     setPendingRequests(prev => prev.filter(req => req.id !== requestId));
     
-    await supabase.from("speaking_requests").delete().eq("id", requestId);
+    try {
+      const { error } = await supabase.rpc("delete_speaking_request", {
+        p_request_id: requestId,
+        p_host_participant_id: participant?.id,
+        p_event_id: eventId,
+      });
 
-    toast({
-      title: "Redewunsch abgelehnt",
-      description: "Der Redewunsch wurde abgelehnt",
-    });
+      if (error) throw error;
+
+      toast({
+        title: "Redewunsch abgelehnt",
+        description: "Der Redewunsch wurde abgelehnt",
+      });
+    } catch (error) {
+      console.error("Error rejecting request:", error);
+      toast({
+        title: "Fehler",
+        description: "Konnte Redewunsch nicht ablehnen",
+        variant: "destructive",
+      });
+    }
   };
 
   const currentSpeaker = queue.find((entry) => entry.is_speaking);
