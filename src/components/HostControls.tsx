@@ -5,11 +5,12 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { UserPlus, UserCheck, UserX } from "lucide-react";
+import { UserPlus, UserCheck, UserX, Trash2 } from "lucide-react";
 
 type Props = {
   eventId: string;
@@ -50,6 +51,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [requests, setRequests] = useState<SpeakingRequest[]>([]);
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [deleteConfirmDialog, setDeleteConfirmDialog] = useState<{ id: string; name: string } | null>(null);
   const [newSpeaker, setNewSpeaker] = useState({
     name: "",
     gender: "flinta" as "male" | "flinta",
@@ -324,6 +326,37 @@ export function HostControls({ eventId, speakingMode }: Props) {
     }
   };
 
+  const handleDeleteParticipant = async (participantId: string) => {
+    const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+    const hostParticipantId = storedParticipant ? JSON.parse(storedParticipant).id : null;
+
+    try {
+      const { error } = await supabase.rpc("delete_participant", {
+        p_participant_id: participantId,
+        p_host_participant_id: hostParticipantId,
+        p_event_id: eventId,
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Erfolgreich gelöscht",
+        description: "Teilnehmer*in wurde aus der Lobby entfernt",
+      });
+
+      setDeleteConfirmDialog(null);
+      await fetchData();
+    } catch (error: any) {
+      console.error("Error deleting participant:", error);
+      toast({
+        title: "Fehler",
+        description: error.message || "Konnte Teilnehmer*in nicht löschen",
+        variant: "destructive",
+      });
+      setDeleteConfirmDialog(null);
+    }
+  };
+
   // Get participants not in queue (lobby)
   const participantsInQueue = queue.map((entry) => entry.participant.id);
   const lobbyParticipants = participants.filter(
@@ -366,18 +399,35 @@ export function HostControls({ eventId, speakingMode }: Props) {
             {lobbyParticipants.map((participant) => (
               <div
                 key={participant.id}
-                className="p-2 sm:p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors cursor-pointer"
-                onClick={() => handleAddToQueue(participant.id)}
+                className="p-2 sm:p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors"
               >
-                <div>
+                <div className="flex-1 cursor-pointer" onClick={() => handleAddToQueue(participant.id)}>
                   <p className="font-medium text-sm">{participant.name}</p>
                   <Badge variant="outline" className="text-xs mt-1">
                     {participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                   </Badge>
                 </div>
-                <Button size="sm" variant="ghost" className="h-8 w-8 p-0">
-                  <UserPlus className="h-4 w-4" />
-                </Button>
+                <div className="flex gap-2">
+                  <Button 
+                    size="sm" 
+                    variant="ghost" 
+                    className="h-8 w-8 p-0"
+                    onClick={() => handleAddToQueue(participant.id)}
+                  >
+                    <UserPlus className="h-4 w-4" />
+                  </Button>
+                  <Button 
+                    size="sm" 
+                    variant="ghost" 
+                    className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setDeleteConfirmDialog({ id: participant.id, name: participant.name });
+                    }}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                </div>
               </div>
             ))}
             {lobbyParticipants.length === 0 && (
@@ -478,6 +528,27 @@ export function HostControls({ eventId, speakingMode }: Props) {
           </form>
         </DialogContent>
       </Dialog>
+
+      <AlertDialog open={!!deleteConfirmDialog} onOpenChange={(open) => !open && setDeleteConfirmDialog(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Teilnehmer*in entfernen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Sind Sie sicher, dass Sie <strong>{deleteConfirmDialog?.name}</strong> aus der Lobby entfernen möchten?
+              Diese Aktion kann nicht rückgängig gemacht werden.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => deleteConfirmDialog && handleDeleteParticipant(deleteConfirmDialog.id)}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              Löschen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }

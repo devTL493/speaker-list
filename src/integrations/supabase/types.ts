@@ -352,6 +352,14 @@ export type Database = {
       }
     }
     Functions: {
+      delete_participant: {
+        Args: {
+          p_event_id: string
+          p_host_participant_id: string
+          p_participant_id: string
+        }
+        Returns: undefined
+      }
       delete_queue_entry: {
         Args: {
           p_entry_id: string
