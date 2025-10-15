@@ -55,15 +55,8 @@ export const DebateTimer = ({
     };
   }, [eventId]);
 
-  // Update countdown based on speaker activity
+  // Continuous countdown from debate start
   useEffect(() => {
-    if (!anySpeakerActive) {
-      // Show full time, don't countdown
-      setRemainingSeconds(totalMinutes * 60);
-      return;
-    }
-
-    // Start countdown from debate_started_at
     const updateTimer = () => {
       const elapsed = Math.floor(
         (Date.now() - new Date(debateStartedAt).getTime()) / 1000
@@ -76,7 +69,7 @@ export const DebateTimer = ({
     const interval = setInterval(updateTimer, 1000);
 
     return () => clearInterval(interval);
-  }, [anySpeakerActive, debateStartedAt, totalMinutes]);
+  }, [debateStartedAt, totalMinutes]);
 
   const minutes = Math.floor(Math.abs(remainingSeconds) / 60);
   const seconds = Math.abs(remainingSeconds) % 60;

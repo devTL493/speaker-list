@@ -75,27 +75,35 @@ export const SpeakerTimer = ({
 
   if (!isActive) return null;
 
-  const minutes = Math.floor(elapsedSeconds / 60);
-  const seconds = elapsedSeconds % 60;
+  // Calculate remaining time (countdown from limit)
+  const remainingSeconds = speakerTimeLimit ? speakerTimeLimit - elapsedSeconds : -elapsedSeconds;
+  const minutes = Math.floor(Math.abs(remainingSeconds) / 60);
+  const seconds = Math.abs(remainingSeconds) % 60;
 
   const isWarning =
     speakerTimeLimit &&
-    elapsedSeconds >= speakerTimeLimit - warningThresholdSeconds &&
-    elapsedSeconds < speakerTimeLimit;
-  const isOvertime = speakerTimeLimit && elapsedSeconds >= speakerTimeLimit;
+    remainingSeconds <= warningThresholdSeconds &&
+    remainingSeconds > 0;
+  const isOvertime = remainingSeconds < 0;
 
   return (
     <div className="flex items-center gap-2">
-      <Timer className="h-4 w-4" />
-      <span
-        className={cn(
-          "text-lg font-bold tabular-nums",
-          isWarning && "text-warning animate-pulse",
-          isOvertime && "text-destructive animate-[flash-red_0.5s_ease-in-out_infinite]"
-        )}
-      >
-        {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
-      </span>
+      <Timer className="h-5 w-5" />
+      <div className="flex flex-col items-center">
+        <span className="text-xs text-muted-foreground">
+          Redezeit
+        </span>
+        <span
+          className={cn(
+            "text-xl font-bold tabular-nums",
+            isWarning && "text-warning animate-pulse",
+            isOvertime && "text-destructive animate-[flash-red_0.5s_ease-in-out_infinite]"
+          )}
+        >
+          {isOvertime && "-"}
+          {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
+        </span>
+      </div>
     </div>
   );
 };

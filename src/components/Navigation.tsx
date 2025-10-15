@@ -2,6 +2,7 @@ import { Link, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Home } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { ClockDisplay } from "@/components/ClockDisplay";
 
 export function Navigation() {
   const location = useLocation();
@@ -18,6 +19,7 @@ export function Navigation() {
             Zurück zur Startseite
           </Button>
         </Link>
+        <ClockDisplay />
         <ThemeToggle />
       </div>
     </nav>
