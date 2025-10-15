@@ -324,28 +324,32 @@ export default function Event() {
     <div className="min-h-screen bg-background">
       <Navigation />
       
-      {/* Clock & Timer Display Area */}
-      <div className="bg-card border-b">
-        <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-6">
-          <ClockDisplay />
-          {event.timer_enabled && event.debate_started_at && (
-            <DebateTimer
-              totalMinutes={event.total_debate_time_minutes || 60}
-              warningThresholdSeconds={event.warning_threshold_seconds || 30}
-              debateStartedAt={event.debate_started_at}
-              eventId={eventId!}
-            />
-          )}
-        </div>
-      </div>
-      
       <div className="p-6">
         <div className="max-w-6xl mx-auto space-y-6">
         <Card>
-          <CardHeader className="relative">
+          <CardHeader className="relative space-y-4">
+            {/* Clock - centered at top */}
+            <div className="flex justify-center">
+              <ClockDisplay />
+            </div>
+            
+            {/* Debate Timer - conditional, centered */}
+            {event.timer_enabled && event.debate_started_at && (
+              <div className="flex justify-center">
+                <DebateTimer
+                  totalMinutes={event.total_debate_time_minutes || 60}
+                  warningThresholdSeconds={event.warning_threshold_seconds || 30}
+                  debateStartedAt={event.debate_started_at}
+                  eventId={eventId!}
+                />
+              </div>
+            )}
+            
+            {/* EventSharing - absolute positioned top-right */}
             <div className="absolute top-4 right-4">
               <EventSharing eventId={eventId!} />
             </div>
+            
             <CardTitle className="text-3xl pr-12">{event.title}</CardTitle>
             {event.description && (
               <CardDescription className="text-base">{event.description}</CardDescription>

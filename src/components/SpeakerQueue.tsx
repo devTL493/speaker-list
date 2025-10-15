@@ -459,9 +459,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: true }));
     
     try {
-      // Optimistically remove from queue
-      setQueue(prev => prev.filter(entry => entry.id !== entryId));
-      
       // Stop the timer if enabled
       if (timerConfig.timer_enabled) {
         const { error: timerError } = await supabase
@@ -518,9 +515,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     setLoadingButtons(prev => ({ ...prev, [`remove-${entryId}`]: true }));
     
     try {
-      // Optimistically remove from queue
-      setQueue(prev => prev.filter(entry => entry.id !== entryId));
-      
       const storedParticipant = localStorage.getItem(`participant_${eventId}`);
       const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
 
