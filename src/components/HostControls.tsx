@@ -406,17 +406,11 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
       </CardHeader>
       <CardContent className="px-3 sm:px-6">
         <Tabs defaultValue="lobby" className="w-full">
-          <TabsList className="grid w-full grid-cols-3 gap-1 h-auto">
+          <TabsList className="grid w-full grid-cols-2 gap-1 h-auto">
             <TabsTrigger value="lobby" className="flex-col sm:flex-row gap-1 py-2">
               <span className="text-xs sm:text-sm">Lobby</span>
               {lobbyParticipants.length > 0 && (
                 <Badge variant="secondary" className="text-xs">{lobbyParticipants.length}</Badge>
-              )}
-            </TabsTrigger>
-            <TabsTrigger value="requests" className="flex-col sm:flex-row gap-1 py-2">
-              <span className="text-xs sm:text-sm">Anfragen</span>
-              {requests.length > 0 && (
-                <Badge variant="default" className="text-xs">{requests.length}</Badge>
               )}
             </TabsTrigger>
             <TabsTrigger value="timer" className="flex-col sm:flex-row gap-1 py-2">
@@ -472,47 +466,6 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
             {lobbyParticipants.length === 0 && (
               <p className="text-sm text-muted-foreground text-center py-8">
                 Alle Teilnehmer*innen sind in der Redeliste
-              </p>
-            )}
-          </TabsContent>
-
-          <TabsContent value="requests" className="space-y-2 mt-4">
-            {requests.map((request) => (
-              <div
-                key={request.id}
-                className="p-2 sm:p-3 bg-primary/10 rounded-lg flex flex-col sm:flex-row justify-between gap-2 sm:items-center"
-              >
-                <div>
-                  <p className="font-medium text-sm">{request.participant.name}</p>
-                  <Badge variant="outline" className="text-xs mt-1">
-                    {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                  </Badge>
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    size="sm"
-                    variant="default"
-                    onClick={() => handleApproveRequest(request.id, request.participant.id)}
-                    className="flex-1 sm:flex-none text-xs sm:text-sm"
-                  >
-                    <UserCheck className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
-                    <span className="sm:inline hidden">Akzeptieren</span>
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="destructive"
-                    onClick={() => handleRejectRequest(request.id)}
-                    className="flex-1 sm:flex-none text-xs sm:text-sm"
-                  >
-                    <UserX className="h-3 w-3 sm:h-4 sm:w-4 sm:mr-1" />
-                    <span className="sm:inline hidden">Ablehnen</span>
-                  </Button>
-                </div>
-              </div>
-            ))}
-            {requests.length === 0 && (
-              <p className="text-sm text-muted-foreground text-center py-8">
-                Keine offenen Redewünsche
               </p>
             )}
           </TabsContent>

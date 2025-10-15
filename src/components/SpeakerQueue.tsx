@@ -141,6 +141,7 @@ function SortableQueueItem({
               variant="default"
               onClick={() => onStartSpeaking(entry.id)}
               className="h-8 w-8 p-0"
+              disabled={false}
             >
               <Play className="h-3 w-3" />
             </Button>
@@ -150,6 +151,7 @@ function SortableQueueItem({
               variant="secondary"
               onClick={() => onMarkSpoken(entry.id, entry.participant.id)}
               className="h-8 w-8 p-0"
+              disabled={false}
             >
               <Check className="h-3 w-3" />
             </Button>
@@ -159,6 +161,7 @@ function SortableQueueItem({
             variant="destructive"
             onClick={() => onRemove(entry.id)}
             className="h-8 w-8 p-0"
+            disabled={false}
           >
             <Trash2 className="h-3 w-3" />
           </Button>
@@ -175,6 +178,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [pendingRequests, setPendingRequests] = useState<PendingRequest[]>([]);
   const [hasActiveRequest, setHasActiveRequest] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
+  const [loadingButtons, setLoadingButtons] = useState<Record<string, boolean>>({});
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -397,6 +401,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   };
 
   const handleStartSpeaking = async (entryId: string) => {
+    if (loadingButtons[`start-${entryId}`]) return;
+    
+    setLoadingButtons(prev => ({ ...prev, [`start-${entryId}`]: true }));
+    
     try {
       const storedParticipant = localStorage.getItem(`participant_${eventId}`);
       const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
@@ -440,11 +448,20 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         description: "Konnte Redner*in nicht aktivieren",
         variant: "destructive",
       });
+    } finally {
+      setLoadingButtons(prev => ({ ...prev, [`start-${entryId}`]: false }));
     }
   };
 
   const handleMarkSpoken = async (entryId: string, participantId: string) => {
+    if (loadingButtons[`mark-${entryId}`]) return;
+    
+    setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: true }));
+    
     try {
+      // Optimistically remove from queue
+      setQueue(prev => prev.filter(entry => entry.id !== entryId));
+      
       // Stop the timer if enabled
       if (timerConfig.timer_enabled) {
         const { error: timerError } = await supabase
@@ -490,11 +507,20 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         description: "Konnte nicht als gesprochen markieren",
         variant: "destructive",
       });
+    } finally {
+      setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: false }));
     }
   };
 
   const handleRemoveFromQueue = async (entryId: string) => {
+    if (loadingButtons[`remove-${entryId}`]) return;
+    
+    setLoadingButtons(prev => ({ ...prev, [`remove-${entryId}`]: true }));
+    
     try {
+      // Optimistically remove from queue
+      setQueue(prev => prev.filter(entry => entry.id !== entryId));
+      
       const storedParticipant = localStorage.getItem(`participant_${eventId}`);
       const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
 
@@ -519,6 +545,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         description: "Konnte nicht aus der Liste entfernen",
         variant: "destructive",
       });
+    } finally {
+      setLoadingButtons(prev => ({ ...prev, [`remove-${entryId}`]: false }));
     }
   };
 
