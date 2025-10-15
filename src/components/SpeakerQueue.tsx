@@ -617,86 +617,120 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
     ? pendingRequests 
     : pendingRequests.filter(req => req.participant.id === participant?.id);
 
-  // Calculate tentative position for a pending request based on quota rules
-  const calculateTentativePosition = (request: PendingRequest): number => {
-    const isFirstTime = !archive.some(a => a.participant_id === request.participant.id);
-    const isFlinta = request.participant.gender === 'flinta';
-
-    // Separate queue into priority categories
-    const flintaFirstTime = upcomingQueue.filter(q => {
-      const inArchive = archive.some(a => a.participant_id === q.participant.id);
-      return q.participant.gender === 'flinta' && !inArchive;
-    });
-
-    const flintaRepeat = upcomingQueue.filter(q => {
-      const inArchive = archive.some(a => a.participant_id === q.participant.id);
-      return q.participant.gender === 'flinta' && inArchive;
-    });
-
-    const maleFirstTime = upcomingQueue.filter(q => {
-      const inArchive = archive.some(a => a.participant_id === q.participant.id);
-      return q.participant.gender === 'male' && !inArchive;
-    });
-
-    const maleRepeat = upcomingQueue.filter(q => {
-      const inArchive = archive.some(a => a.participant_id === q.participant.id);
-      return q.participant.gender === 'male' && inArchive;
-    });
-
-    // Priority 1: FLINTA first-time (absolute priority, all at start)
-    if (isFlinta && isFirstTime) {
-      return flintaFirstTime.length + 1;
-    }
-
-    // Base position: after all FLINTA first-timers
-    const basePosition = flintaFirstTime.length;
-
-    // After FLINTA first-timers, we alternate A-B-A-B:
-    // A = FLINTA repeat, B = males (first-time before repeat within males)
+  // Sort all items (confirmed + pending) by quota rules to match backend logic
+  const sortByQuotaRules = (
+    items: UnifiedQueueItem[], 
+    archive: ArchiveEntry[]
+  ): UnifiedQueueItem[] => {
+    // Helper to check if participant has spoken before
+    const isFirstTime = (participantId: string) => 
+      !archive.some(a => a.participant_id === participantId);
     
-    if (isFlinta && !isFirstTime) {
-      // FLINTA repeat speakers take positions: base+1, base+3, base+5...
-      return basePosition + (flintaRepeat.length * 2) + 1;
-    }
-
-    // Males alternate with FLINTA repeat in positions: base+2, base+4, base+6...
-    // Within male positions, first-time comes before repeat
+    // Helper to get archive count
+    const getArchiveCount = (participantId: string) =>
+      archive.filter(a => a.participant_id === participantId).length;
     
-    if (!isFlinta && isFirstTime) {
-      // Male first-time: calculate position
-      const maleFirstTimeAhead = maleFirstTime.length;
-      // Each male position needs a FLINTA repeat before it (if available)
-      const flintaRepeatAhead = Math.min(flintaRepeat.length, maleFirstTimeAhead + 1);
-      return basePosition + flintaRepeatAhead + maleFirstTimeAhead + 1;
+    // Helper to get participant from item
+    const getParticipant = (item: UnifiedQueueItem) => {
+      if (item.type === 'confirmed') {
+        return (item.data as QueueEntry).participant;
+      } else {
+        return (item.data as PendingRequest).participant;
+      }
+    };
+    
+    // Helper to get creation/join time
+    const getCreatedAt = (item: UnifiedQueueItem) => {
+      if (item.type === 'confirmed') {
+        return new Date((item.data as QueueEntry).id).getTime();
+      } else {
+        return new Date((item.data as PendingRequest).created_at).getTime();
+      }
+    };
+    
+    // Categorize into 4 groups
+    const flintaFirstTime = items.filter(item => {
+      const p = getParticipant(item);
+      return p.gender === 'flinta' && isFirstTime(p.id);
+    }).sort((a, b) => getCreatedAt(a) - getCreatedAt(b));
+    
+    const flintaRepeat = items.filter(item => {
+      const p = getParticipant(item);
+      return p.gender === 'flinta' && !isFirstTime(p.id);
+    }).sort((a, b) => {
+      const countA = getArchiveCount(getParticipant(a).id);
+      const countB = getArchiveCount(getParticipant(b).id);
+      if (countA !== countB) return countA - countB;
+      return getCreatedAt(a) - getCreatedAt(b);
+    });
+    
+    const maleFirstTime = items.filter(item => {
+      const p = getParticipant(item);
+      return p.gender === 'male' && isFirstTime(p.id);
+    }).sort((a, b) => getCreatedAt(a) - getCreatedAt(b));
+    
+    const maleRepeat = items.filter(item => {
+      const p = getParticipant(item);
+      return p.gender === 'male' && !isFirstTime(p.id);
+    }).sort((a, b) => {
+      const countA = getArchiveCount(getParticipant(a).id);
+      const countB = getArchiveCount(getParticipant(b).id);
+      if (countA !== countB) return countA - countB;
+      return getCreatedAt(a) - getCreatedAt(b);
+    });
+    
+    // Merge with alternation
+    const result: UnifiedQueueItem[] = [];
+    let position = 1;
+    
+    // Add all FLINTA first-time
+    flintaFirstTime.forEach(item => {
+      result.push({ ...item, position: position++ });
+    });
+    
+    // Alternate FLINTA repeat with males
+    let flintaIdx = 0, maleFirstIdx = 0, maleRepeatIdx = 0;
+    
+    while (
+      flintaIdx < flintaRepeat.length ||
+      maleFirstIdx < maleFirstTime.length ||
+      maleRepeatIdx < maleRepeat.length
+    ) {
+      // Add FLINTA repeat
+      if (flintaIdx < flintaRepeat.length) {
+        result.push({ ...flintaRepeat[flintaIdx], position: position++ });
+        flintaIdx++;
+      }
+      
+      // Add male (first-time before repeat)
+      if (maleFirstIdx < maleFirstTime.length) {
+        result.push({ ...maleFirstTime[maleFirstIdx], position: position++ });
+        maleFirstIdx++;
+      } else if (maleRepeatIdx < maleRepeat.length) {
+        result.push({ ...maleRepeat[maleRepeatIdx], position: position++ });
+        maleRepeatIdx++;
+      }
     }
-
-    // Male repeat: last priority
-    const totalMalesAhead = maleFirstTime.length + maleRepeat.length;
-    const flintaRepeatAhead = Math.min(flintaRepeat.length, totalMalesAhead + 1);
-    return basePosition + flintaRepeatAhead + totalMalesAhead + 1;
+    
+    return result;
   };
 
-  // Create unified queue with tentative positions for pending requests
-  const unifiedQueue: UnifiedQueueItem[] = [
-    ...upcomingQueue.map((entry, idx) => ({
+  // Create combined list of all items (confirmed + pending)
+  const allItems: UnifiedQueueItem[] = [
+    ...upcomingQueue.map(entry => ({
       type: 'confirmed' as const,
-      position: idx + 1,
+      position: 0, // Will be calculated by sortByQuotaRules
       data: entry
     })),
     ...visiblePendingRequests.map(request => ({
       type: 'pending' as const,
-      position: calculateTentativePosition(request),
+      position: 0, // Will be calculated by sortByQuotaRules
       data: request
     }))
   ];
 
-  // Sort by position
-  unifiedQueue.sort((a, b) => a.position - b.position);
-  
-  // Recalculate sequential positions after sorting
-  unifiedQueue.forEach((item, idx) => {
-    item.position = idx + 1;
-  });
+  // Sort everything by quota rules
+  const unifiedQueue = sortByQuotaRules(allItems, archive);
 
   return (
     <Card>
