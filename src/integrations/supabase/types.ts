@@ -86,6 +86,52 @@ export type Database = {
           },
         ]
       }
+      participant_notes: {
+        Row: {
+          content: string | null
+          event_id: string
+          id: string
+          participant_id: string
+          updated_at: string | null
+        }
+        Insert: {
+          content?: string | null
+          event_id: string
+          id?: string
+          participant_id: string
+          updated_at?: string | null
+        }
+        Update: {
+          content?: string | null
+          event_id?: string
+          id?: string
+          participant_id?: string
+          updated_at?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "participant_notes_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participant_notes_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participant_notes_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       participants: {
         Row: {
           created_at: string
