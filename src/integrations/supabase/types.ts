@@ -442,27 +442,42 @@ export type Database = {
       events_public: {
         Row: {
           created_at: string | null
+          debate_started_at: string | null
           description: string | null
           id: string | null
           is_active: boolean | null
+          speaker_time_seconds: number | null
           speaking_mode: Database["public"]["Enums"]["speaking_mode"] | null
+          timer_enabled: boolean | null
           title: string | null
+          total_debate_time_minutes: number | null
+          warning_threshold_seconds: number | null
         }
         Insert: {
           created_at?: string | null
+          debate_started_at?: string | null
           description?: string | null
           id?: string | null
           is_active?: boolean | null
+          speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"] | null
+          timer_enabled?: boolean | null
           title?: string | null
+          total_debate_time_minutes?: number | null
+          warning_threshold_seconds?: number | null
         }
         Update: {
           created_at?: string | null
+          debate_started_at?: string | null
           description?: string | null
           id?: string | null
           is_active?: boolean | null
+          speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"] | null
+          timer_enabled?: boolean | null
           title?: string | null
+          total_debate_time_minutes?: number | null
+          warning_threshold_seconds?: number | null
         }
         Relationships: []
       }

@@ -323,6 +323,22 @@ export default function Event() {
   return (
     <div className="min-h-screen bg-background">
       <Navigation />
+      
+      {/* Clock & Timer Display Area */}
+      <div className="bg-card border-b">
+        <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-6">
+          <ClockDisplay />
+          {event.timer_enabled && event.debate_started_at && (
+            <DebateTimer
+              totalMinutes={event.total_debate_time_minutes || 60}
+              warningThresholdSeconds={event.warning_threshold_seconds || 30}
+              debateStartedAt={event.debate_started_at}
+              eventId={eventId!}
+            />
+          )}
+        </div>
+      </div>
+      
       <div className="p-6">
         <div className="max-w-6xl mx-auto space-y-6">
         <Card>
