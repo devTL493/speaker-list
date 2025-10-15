@@ -692,6 +692,11 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
   // Sort by position
   unifiedQueue.sort((a, b) => a.position - b.position);
+  
+  // Recalculate sequential positions after sorting
+  unifiedQueue.forEach((item, idx) => {
+    item.position = idx + 1;
+  });
 
   return (
     <Card>

@@ -301,13 +301,14 @@ export default function Event() {
         </Card>
 
         <div className="grid md:grid-cols-2 gap-6">
-          <div>
-            <SpeakerQueue eventId={eventId!} participant={participant} speakingMode={event.speaking_mode} />
-          </div>
           <div className="space-y-6">
+            <SpeakerQueue eventId={eventId!} participant={participant} speakingMode={event.speaking_mode} />
             {participant?.role === "host" && (
               <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
             )}
+          </div>
+          
+          <div>
             {participant && (
               <EventNotepad eventId={eventId!} participant={participant} />
             )}
