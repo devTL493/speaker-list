@@ -75,13 +75,29 @@ export const SpeakerTimer = ({
 
   if (!isActive) return null;
 
+  // Show configuration error if speaker time limit is not set
+  if (!speakerTimeLimit) {
+    return (
+      <div className="flex items-center gap-2">
+        <Timer className="h-5 w-5 text-destructive" />
+        <div className="flex flex-col items-center">
+          <span className="text-xs text-destructive">
+            Redezeit nicht konfiguriert
+          </span>
+          <span className="text-xl font-bold tabular-nums text-destructive">
+            --:--
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   // Calculate remaining time (countdown from limit)
-  const remainingSeconds = speakerTimeLimit ? speakerTimeLimit - elapsedSeconds : -elapsedSeconds;
+  const remainingSeconds = speakerTimeLimit - elapsedSeconds;
   const minutes = Math.floor(Math.abs(remainingSeconds) / 60);
   const seconds = Math.abs(remainingSeconds) % 60;
 
   const isWarning =
-    speakerTimeLimit &&
     remainingSeconds <= warningThresholdSeconds &&
     remainingSeconds > 0;
   const isOvertime = remainingSeconds < 0;

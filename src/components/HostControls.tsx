@@ -22,6 +22,10 @@ type Props = {
     warning_threshold_seconds: number | null;
     timer_enabled: boolean;
     debate_started_at: string | null;
+    actual_debate_start_time: string | null;
+    debate_paused: boolean;
+    debate_pause_time: string | null;
+    debate_accumulated_pause: number;
   };
   onTimerUpdate: () => void;
 };

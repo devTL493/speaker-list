@@ -22,6 +22,10 @@ interface TimerConfigurationProps {
     warning_threshold_seconds: number | null;
     timer_enabled: boolean;
     debate_started_at: string | null;
+    actual_debate_start_time: string | null;
+    debate_paused: boolean;
+    debate_pause_time: string | null;
+    debate_accumulated_pause: number;
   };
   onConfigUpdate: () => void;
 }
@@ -75,12 +79,34 @@ export const TimerConfiguration = ({
   };
 
   const handleStartDebate = async () => {
+    // Validate config before starting
+    if (!totalMinutes || totalMinutes <= 0) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Bitte geben Sie eine gültige Gesamtzeit ein",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    if (!speakerSeconds || speakerSeconds <= 0) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Bitte geben Sie eine gültige Redezeit ein",
+        variant: "destructive",
+      });
+      return;
+    }
+
     try {
       const { error } = await supabase
         .from("events")
         .update({
           debate_started_at: new Date().toISOString(),
           timer_enabled: true,
+          total_debate_time_minutes: totalMinutes,
+          speaker_time_seconds: speakerSeconds,
+          warning_threshold_seconds: warningThreshold,
         })
         .eq("id", eventId);
 
@@ -88,7 +114,7 @@ export const TimerConfiguration = ({
 
       toast({
         title: "Debate gestartet",
-        description: "Der Debate-Timer läuft jetzt",
+        description: "Der Debate-Timer läuft sobald der erste Redner beginnt",
       });
       onConfigUpdate();
     } catch (error) {
@@ -96,6 +122,66 @@ export const TimerConfiguration = ({
       toast({
         title: "Fehler",
         description: "Debate konnte nicht gestartet werden",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handlePauseDebate = async () => {
+    try {
+      const { error } = await supabase
+        .from("events")
+        .update({
+          debate_paused: true,
+          debate_pause_time: new Date().toISOString(),
+        })
+        .eq("id", eventId);
+
+      if (error) throw error;
+
+      toast({
+        title: "Debate pausiert",
+        description: "Der Timer wurde angehalten",
+      });
+      onConfigUpdate();
+    } catch (error) {
+      console.error("Error pausing debate:", error);
+      toast({
+        title: "Fehler",
+        description: "Debate konnte nicht pausiert werden",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleResumeDebate = async () => {
+    try {
+      // Calculate pause duration
+      const pauseDuration = currentConfig.debate_pause_time
+        ? Math.floor((Date.now() - new Date(currentConfig.debate_pause_time).getTime()) / 1000)
+        : 0;
+
+      const { error } = await supabase
+        .from("events")
+        .update({
+          debate_paused: false,
+          debate_pause_time: null,
+          debate_accumulated_pause: (currentConfig.debate_accumulated_pause || 0) + pauseDuration,
+        })
+        .eq("id", eventId);
+
+      if (error) throw error;
+
+      toast({
+        title: "Debate fortgesetzt",
+        description: "Der Timer läuft wieder",
+      });
+      onConfigUpdate();
+    } catch (error) {
+      console.error("Error resuming debate:", error);
+      toast({
+        title: "Fehler",
+        description: "Debate konnte nicht fortgesetzt werden",
         variant: "destructive",
       });
     }
@@ -116,6 +202,10 @@ export const TimerConfiguration = ({
         .from("events")
         .update({
           debate_started_at: null,
+          actual_debate_start_time: null,
+          debate_paused: false,
+          debate_pause_time: null,
+          debate_accumulated_pause: 0,
         })
         .eq("id", eventId);
 
@@ -198,15 +288,38 @@ export const TimerConfiguration = ({
           <Button onClick={handleSaveConfig} className="flex-1">
             Einstellungen speichern
           </Button>
-          <Button
-            onClick={handleStartDebate}
-            variant="secondary"
-            disabled={!timerEnabled || !!currentConfig.debate_started_at}
-            className="flex-1"
-          >
-            <Play className="h-4 w-4 mr-2" />
-            Debate starten
-          </Button>
+          {!currentConfig.debate_started_at ? (
+            <Button
+              onClick={handleStartDebate}
+              variant="secondary"
+              disabled={!timerEnabled}
+              className="flex-1"
+            >
+              <Play className="h-4 w-4 mr-2" />
+              Debate starten
+            </Button>
+          ) : (
+            <>
+              {currentConfig.debate_paused ? (
+                <Button
+                  onClick={handleResumeDebate}
+                  variant="secondary"
+                  className="flex-1"
+                >
+                  <Play className="h-4 w-4 mr-2" />
+                  Fortsetzen
+                </Button>
+              ) : (
+                <Button
+                  onClick={handlePauseDebate}
+                  variant="secondary"
+                  className="flex-1"
+                >
+                  Pause
+                </Button>
+              )}
+            </>
+          )}
           <Button
             onClick={handleResetTimers}
             variant="outline"

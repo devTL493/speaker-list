@@ -16,7 +16,11 @@ export type Database = {
     Tables: {
       events: {
         Row: {
+          actual_debate_start_time: string | null
           created_at: string
+          debate_accumulated_pause: number | null
+          debate_pause_time: string | null
+          debate_paused: boolean | null
           debate_started_at: string | null
           description: string | null
           host_password_hash: string
@@ -30,7 +34,11 @@ export type Database = {
           warning_threshold_seconds: number | null
         }
         Insert: {
+          actual_debate_start_time?: string | null
           created_at?: string
+          debate_accumulated_pause?: number | null
+          debate_pause_time?: string | null
+          debate_paused?: boolean | null
           debate_started_at?: string | null
           description?: string | null
           host_password_hash: string
@@ -44,7 +52,11 @@ export type Database = {
           warning_threshold_seconds?: number | null
         }
         Update: {
+          actual_debate_start_time?: string | null
           created_at?: string
+          debate_accumulated_pause?: number | null
+          debate_pause_time?: string | null
+          debate_paused?: boolean | null
           debate_started_at?: string | null
           description?: string | null
           host_password_hash?: string

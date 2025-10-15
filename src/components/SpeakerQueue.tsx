@@ -422,6 +422,20 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       if (error) throw error;
 
+      // Set actual_debate_start_time if this is the first speaker
+      const { data: eventData } = await supabase
+        .from("events")
+        .select("actual_debate_start_time")
+        .eq("id", eventId)
+        .single();
+
+      if (eventData && !eventData.actual_debate_start_time) {
+        await supabase
+          .from("events")
+          .update({ actual_debate_start_time: new Date().toISOString() })
+          .eq("id", eventId);
+      }
+
       // Create timer record if timer is enabled
       if (timerConfig.timer_enabled) {
         const { error: timerError } = await supabase

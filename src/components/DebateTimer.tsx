@@ -7,6 +7,9 @@ interface DebateTimerProps {
   totalMinutes: number;
   warningThresholdSeconds: number;
   debateStartedAt: string;
+  actualDebateStartTime: string | null;
+  debatePaused: boolean;
+  accumulatedPause: number;
   eventId: string;
 }
 
@@ -14,6 +17,9 @@ export const DebateTimer = ({
   totalMinutes,
   warningThresholdSeconds,
   debateStartedAt,
+  actualDebateStartTime,
+  debatePaused,
+  accumulatedPause,
   eventId,
 }: DebateTimerProps) => {
   const [remainingSeconds, setRemainingSeconds] = useState(totalMinutes * 60);
@@ -55,12 +61,23 @@ export const DebateTimer = ({
     };
   }, [eventId]);
 
-  // Continuous countdown from debate start
+  // Continuous countdown from when first speaker starts
   useEffect(() => {
+    // If debate hasn't actually started yet (no speaker has begun), show full time
+    if (!actualDebateStartTime) {
+      setRemainingSeconds(totalMinutes * 60);
+      return;
+    }
+
+    // If paused, don't update timer
+    if (debatePaused) {
+      return;
+    }
+
     const updateTimer = () => {
       const elapsed = Math.floor(
-        (Date.now() - new Date(debateStartedAt).getTime()) / 1000
-      );
+        (Date.now() - new Date(actualDebateStartTime).getTime()) / 1000
+      ) - accumulatedPause;
       const remaining = totalMinutes * 60 - elapsed;
       setRemainingSeconds(remaining);
     };
@@ -69,7 +86,7 @@ export const DebateTimer = ({
     const interval = setInterval(updateTimer, 1000);
 
     return () => clearInterval(interval);
-  }, [debateStartedAt, totalMinutes]);
+  }, [actualDebateStartTime, totalMinutes, debatePaused, accumulatedPause]);
 
   const minutes = Math.floor(Math.abs(remainingSeconds) / 60);
   const seconds = Math.abs(remainingSeconds) % 60;
@@ -81,14 +98,15 @@ export const DebateTimer = ({
       <Timer className="h-5 w-5" />
       <div className="flex flex-col items-center">
         <span className="text-xs text-muted-foreground">
-          {anySpeakerActive ? "Debate Zeit" : "Wartet auf ersten Redner"}
+          {debatePaused ? "Debate pausiert" : !actualDebateStartTime ? "Wartet auf ersten Redner" : "Debate Zeit"}
         </span>
         <span
           className={cn(
             "text-xl font-bold tabular-nums",
-            !anySpeakerActive && "text-muted-foreground",
-            isWarning && anySpeakerActive && "text-warning animate-pulse",
-            isOvertime && "text-destructive animate-[flash-red_0.5s_ease-in-out_infinite]"
+            !actualDebateStartTime && "text-muted-foreground",
+            debatePaused && "text-warning",
+            isWarning && actualDebateStartTime && !debatePaused && "text-warning animate-pulse",
+            isOvertime && !debatePaused && "text-destructive animate-[flash-red_0.5s_ease-in-out_infinite]"
           )}
         >
           {isOvertime && "-"}

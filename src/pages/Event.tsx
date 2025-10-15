@@ -28,6 +28,10 @@ type Event = {
   warning_threshold_seconds: number | null;
   timer_enabled: boolean;
   debate_started_at: string | null;
+  actual_debate_start_time: string | null;
+  debate_paused: boolean;
+  debate_pause_time: string | null;
+  debate_accumulated_pause: number;
 };
 
 type Participant = {
@@ -333,6 +337,9 @@ export default function Event() {
               totalMinutes={event.total_debate_time_minutes || 60}
               warningThresholdSeconds={event.warning_threshold_seconds || 30}
               debateStartedAt={event.debate_started_at}
+              actualDebateStartTime={event.actual_debate_start_time}
+              debatePaused={event.debate_paused}
+              accumulatedPause={event.debate_accumulated_pause || 0}
               eventId={eventId!}
             />
             <SpeakerTimer
@@ -392,6 +399,10 @@ export default function Event() {
               warning_threshold_seconds: event.warning_threshold_seconds,
               timer_enabled: event.timer_enabled,
               debate_started_at: event.debate_started_at,
+              actual_debate_start_time: event.actual_debate_start_time,
+              debate_paused: event.debate_paused,
+              debate_pause_time: event.debate_pause_time,
+              debate_accumulated_pause: event.debate_accumulated_pause || 0,
             }}
             onTimerUpdate={fetchEvent}
           />
