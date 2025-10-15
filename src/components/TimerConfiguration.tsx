@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Play, RotateCcw, Timer } from "lucide-react";
+import { Play, RotateCcw, Timer, Pause } from "lucide-react";
 
 interface TimerConfigurationProps {
   eventId: string;
@@ -315,7 +315,8 @@ export const TimerConfiguration = ({
                   variant="secondary"
                   className="flex-1"
                 >
-                  Pause
+                  <Pause className="h-4 w-4 mr-2" />
+                  Pausieren
                 </Button>
               )}
             </>

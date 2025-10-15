@@ -62,6 +62,8 @@ export const DebateTimer = ({
   }, [eventId]);
 
   // Continuous countdown from when first speaker starts
+  // NOTE: Timer continues regardless of queue state (empty or not)
+  // It only depends on actualDebateStartTime which persists in the database
   useEffect(() => {
     // If debate hasn't actually started yet (no speaker has begun), show full time
     if (!actualDebateStartTime) {

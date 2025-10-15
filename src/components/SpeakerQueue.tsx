@@ -4,7 +4,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock } from "lucide-react";
+import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock, AlertCircle } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import {
   DndContext,
   closestCenter,
@@ -89,14 +90,16 @@ function SortableQueueItem({
   isHost, 
   onStartSpeaking, 
   onMarkSpoken, 
-  onRemove 
+  onRemove,
+  archiveCount
 }: { 
   entry: QueueEntry; 
   index: number;
   isHost: boolean;
   onStartSpeaking: (id: string) => void;
-  onMarkSpoken: (id: string, participantId: string) => void;
+  onMarkSpoken: (id: string, participantId: string, name: string) => void;
   onRemove: (id: string) => void;
+  archiveCount?: number;
 }) {
   const {
     attributes,
@@ -128,7 +131,14 @@ function SortableQueueItem({
         #{index + 1}
       </span>
       <div className="flex-1">
-        <p className="font-medium text-sm">{entry.participant.name}</p>
+        <div className="flex items-center gap-2">
+          <p className="font-medium text-sm">{entry.participant.name}</p>
+          {archiveCount && archiveCount > 0 && (
+            <Badge variant="secondary" className="text-xs">
+              {archiveCount}x gesprochen
+            </Badge>
+          )}
+        </div>
         <Badge variant="outline" className="text-xs mt-1">
           {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
         </Badge>
@@ -149,7 +159,7 @@ function SortableQueueItem({
             <Button
               size="sm"
               variant="secondary"
-              onClick={() => onMarkSpoken(entry.id, entry.participant.id)}
+              onClick={() => onMarkSpoken(entry.id, entry.participant.id, entry.participant.name)}
               className="h-8 w-8 p-0"
               disabled={false}
             >
@@ -179,6 +189,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [hasActiveRequest, setHasActiveRequest] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [loadingButtons, setLoadingButtons] = useState<Record<string, boolean>>({});
+  const [confirmMarkDone, setConfirmMarkDone] = useState<{ entryId: string; participantId: string; name: string } | null>(null);
+  const [archiveCounts, setArchiveCounts] = useState<Record<string, number>>({});
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -231,6 +243,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       }
 
       setArchive(data as any);
+      
+      // Calculate archive counts for each participant
+      const counts: Record<string, number> = {};
+      (data as any[]).forEach(entry => {
+        counts[entry.participant_id] = (counts[entry.participant_id] || 0) + 1;
+      });
+      setArchiveCounts(counts);
     };
 
     const fetchPendingRequests = async () => {
@@ -467,7 +486,16 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     }
   };
 
-  const handleMarkSpoken = async (entryId: string, participantId: string) => {
+  const handleMarkSpoken = async (entryId: string, participantId: string, name: string) => {
+    // Show confirmation dialog
+    setConfirmMarkDone({ entryId, participantId, name });
+  };
+
+  const handleConfirmMarkSpoken = async () => {
+    if (!confirmMarkDone) return;
+    
+    const { entryId, participantId } = confirmMarkDone;
+    
     if (loadingButtons[`mark-${entryId}`]) return;
     
     setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: true }));
@@ -520,6 +548,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       });
     } finally {
       setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: false }));
+      setConfirmMarkDone(null);
     }
   };
 
@@ -923,8 +952,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                     <Button
                       size="sm"
                       variant="secondary"
-                      onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id)}
+                      onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id, currentSpeaker.participant.name)}
                       className="h-9 px-3"
+                      disabled={loadingButtons[`mark-${currentSpeaker.id}`]}
                     >
                       <Check className="h-4 w-4 mr-2" />
                       Fertig
@@ -991,6 +1021,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                             onStartSpeaking={handleStartSpeaking}
                             onMarkSpoken={handleMarkSpoken}
                             onRemove={handleRemoveFromQueue}
+                            archiveCount={archiveCounts[entry.participant.id]}
                           />
                         );
                       } else {
@@ -1131,6 +1162,28 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             )}
           </div>
         )}
+
+        {/* Confirmation Dialog for Mark Done */}
+        <AlertDialog open={!!confirmMarkDone} onOpenChange={() => setConfirmMarkDone(null)}>
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle className="flex items-center gap-2">
+                <AlertCircle className="h-5 w-5 text-warning" />
+                Redner*in als fertig markieren?
+              </AlertDialogTitle>
+              <AlertDialogDescription>
+                Möchten Sie <span className="font-semibold">{confirmMarkDone?.name}</span> wirklich als fertig markieren? 
+                Diese Person wird aus der Redeliste entfernt und kann später erneut hinzugefügt werden.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+              <AlertDialogAction onClick={handleConfirmMarkSpoken}>
+                Bestätigen
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </CardContent>
     </Card>
   );

@@ -149,9 +149,12 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           table: "queue_entries",
           filter: `event_id=eq.${eventId}`,
         },
-        (payload) => {
+        async (payload) => {
           console.log("Host: Queue change detected:", payload);
-          fetchData();
+          // Immediate fetch
+          await fetchData();
+          // Delayed refetch to catch any race conditions with database operations
+          setTimeout(() => fetchData(), 500);
         }
       )
       .subscribe((status) => {
