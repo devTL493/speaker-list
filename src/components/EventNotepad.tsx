@@ -76,13 +76,11 @@ export function EventNotepad({ eventId, participant, className }: EventNotepadPr
           if (error) throw error;
         } else {
           // Insert new note
-          const { error } = await supabase
-            .from("participant_notes")
-            .insert({
-              participant_id: participant.id,
-              event_id: eventId,
-              content: newContent,
-            });
+          const { error } = await supabase.from("participant_notes").insert({
+            participant_id: participant.id,
+            event_id: eventId,
+            content: newContent,
+          });
 
           if (error) throw error;
         }
@@ -99,7 +97,7 @@ export function EventNotepad({ eventId, participant, className }: EventNotepadPr
         setIsSaving(false);
       }
     }, 500),
-    [eventId, participant, toast]
+    [eventId, participant, toast],
   );
 
   const handleContentChange = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
@@ -135,11 +133,9 @@ export function EventNotepad({ eventId, participant, className }: EventNotepadPr
           value={content}
           onChange={handleContentChange}
           placeholder="Ihre persönlichen Notizen..."
-          className="min-h-[300px] resize-none"
+          className="min-h-[500px] resize-none"
         />
-        <p className="text-xs text-muted-foreground mt-2">
-          Diese Notizen sind nur für Sie sichtbar
-        </p>
+        <p className="text-xs text-muted-foreground mt-2">Diese Notizen sind nur für Sie sichtbar</p>
       </CardContent>
     </Card>
   );
