@@ -18,8 +18,7 @@ export type Database = {
         Row: {
           created_at: string
           description: string | null
-          host_password: string
-          host_password_hash: string | null
+          host_password_hash: string
           id: string
           is_active: boolean
           speaking_mode: Database["public"]["Enums"]["speaking_mode"]
@@ -28,8 +27,7 @@ export type Database = {
         Insert: {
           created_at?: string
           description?: string | null
-          host_password: string
-          host_password_hash?: string | null
+          host_password_hash: string
           id?: string
           is_active?: boolean
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
@@ -38,8 +36,7 @@ export type Database = {
         Update: {
           created_at?: string
           description?: string | null
-          host_password?: string
-          host_password_hash?: string | null
+          host_password_hash?: string
           id?: string
           is_active?: boolean
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
@@ -191,7 +188,6 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender_type"]
           id: string
           name: string
-          passphrase: string | null
           passphrase_hash: string | null
           role: Database["public"]["Enums"]["participant_role"]
         }
@@ -201,7 +197,6 @@ export type Database = {
           gender: Database["public"]["Enums"]["gender_type"]
           id?: string
           name: string
-          passphrase?: string | null
           passphrase_hash?: string | null
           role?: Database["public"]["Enums"]["participant_role"]
         }
@@ -211,7 +206,6 @@ export type Database = {
           gender?: Database["public"]["Enums"]["gender_type"]
           id?: string
           name?: string
-          passphrase?: string | null
           passphrase_hash?: string | null
           role?: Database["public"]["Enums"]["participant_role"]
         }
