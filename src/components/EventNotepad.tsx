@@ -133,7 +133,7 @@ export function EventNotepad({ eventId, participant, className }: EventNotepadPr
           value={content}
           onChange={handleContentChange}
           placeholder="Ihre persönlichen Notizen..."
-          className="min-h-[800px] resize-none"
+          className="min-h-[700px] resize-none"
         />
         <p className="text-xs text-muted-foreground mt-2">Diese Notizen sind nur für Sie sichtbar</p>
       </CardContent>
