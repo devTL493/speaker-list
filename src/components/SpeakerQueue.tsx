@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock, AlertCircle } from "lucide-react";
+import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import {
   DndContext,
@@ -189,7 +189,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [hasActiveRequest, setHasActiveRequest] = useState(false);
   const [showArchive, setShowArchive] = useState(false);
   const [loadingButtons, setLoadingButtons] = useState<Record<string, boolean>>({});
-  const [confirmMarkDone, setConfirmMarkDone] = useState<{ entryId: string; participantId: string; name: string } | null>(null);
   const [archiveCounts, setArchiveCounts] = useState<Record<string, number>>({});
 
   const sensors = useSensors(
@@ -487,15 +486,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   };
 
   const handleMarkSpoken = async (entryId: string, participantId: string, name: string) => {
-    // Show confirmation dialog
-    setConfirmMarkDone({ entryId, participantId, name });
-  };
-
-  const handleConfirmMarkSpoken = async () => {
-    if (!confirmMarkDone) return;
-    
-    const { entryId, participantId } = confirmMarkDone;
-    
     if (loadingButtons[`mark-${entryId}`]) return;
     
     setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: true }));
@@ -548,7 +538,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       });
     } finally {
       setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: false }));
-      setConfirmMarkDone(null);
     }
   };
 
@@ -1163,27 +1152,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
           </div>
         )}
 
-        {/* Confirmation Dialog for Mark Done */}
-        <AlertDialog open={!!confirmMarkDone} onOpenChange={() => setConfirmMarkDone(null)}>
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle className="flex items-center gap-2">
-                <AlertCircle className="h-5 w-5 text-warning" />
-                Redner*in als fertig markieren?
-              </AlertDialogTitle>
-              <AlertDialogDescription>
-                Möchten Sie <span className="font-semibold">{confirmMarkDone?.name}</span> wirklich als fertig markieren? 
-                Diese Person wird aus der Redeliste entfernt und kann später erneut hinzugefügt werden.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-              <AlertDialogAction onClick={handleConfirmMarkSpoken}>
-                Bestätigen
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </CardContent>
     </Card>
   );
