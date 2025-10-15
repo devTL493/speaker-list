@@ -19,6 +19,7 @@ export type Database = {
           created_at: string
           description: string | null
           host_password: string
+          host_password_hash: string | null
           id: string
           is_active: boolean
           speaking_mode: Database["public"]["Enums"]["speaking_mode"]
@@ -28,6 +29,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           host_password: string
+          host_password_hash?: string | null
           id?: string
           is_active?: boolean
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
@@ -37,6 +39,7 @@ export type Database = {
           created_at?: string
           description?: string | null
           host_password?: string
+          host_password_hash?: string | null
           id?: string
           is_active?: boolean
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
@@ -132,6 +135,55 @@ export type Database = {
           },
         ]
       }
+      participant_sessions: {
+        Row: {
+          created_at: string
+          event_id: string
+          expires_at: string
+          id: string
+          participant_id: string
+          token: string
+        }
+        Insert: {
+          created_at?: string
+          event_id: string
+          expires_at?: string
+          id?: string
+          participant_id: string
+          token?: string
+        }
+        Update: {
+          created_at?: string
+          event_id?: string
+          expires_at?: string
+          id?: string
+          participant_id?: string
+          token?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "participant_sessions_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participant_sessions_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "participant_sessions_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       participants: {
         Row: {
           created_at: string
@@ -140,6 +192,7 @@ export type Database = {
           id: string
           name: string
           passphrase: string | null
+          passphrase_hash: string | null
           role: Database["public"]["Enums"]["participant_role"]
         }
         Insert: {
@@ -149,6 +202,7 @@ export type Database = {
           id?: string
           name: string
           passphrase?: string | null
+          passphrase_hash?: string | null
           role?: Database["public"]["Enums"]["participant_role"]
         }
         Update: {
@@ -158,6 +212,7 @@ export type Database = {
           id?: string
           name?: string
           passphrase?: string | null
+          passphrase_hash?: string | null
           role?: Database["public"]["Enums"]["participant_role"]
         }
         Relationships: [
@@ -352,11 +407,24 @@ export type Database = {
       }
     }
     Functions: {
+      authenticate_participant: {
+        Args: { p_event_id: string; p_name: string; p_passphrase: string }
+        Returns: Json
+      }
+      create_event_secure: {
+        Args: {
+          p_description: string
+          p_host_password: string
+          p_speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
+          p_title: string
+        }
+        Returns: string
+      }
       delete_participant: {
         Args: {
           p_event_id: string
-          p_host_participant_id: string
           p_participant_id: string
+          p_session_token: string
         }
         Returns: undefined
       }
@@ -364,15 +432,15 @@ export type Database = {
         Args: {
           p_entry_id: string
           p_event_id: string
-          p_host_participant_id: string
+          p_session_token: string
         }
         Returns: undefined
       }
       delete_speaking_request: {
         Args: {
           p_event_id: string
-          p_host_participant_id: string
           p_request_id: string
+          p_session_token: string
         }
         Returns: undefined
       }
@@ -384,7 +452,7 @@ export type Database = {
           p_passphrase?: string
           p_password: string
         }
-        Returns: string
+        Returns: Json
       }
       join_event_as_speaker: {
         Args: {
@@ -393,7 +461,7 @@ export type Database = {
           p_name: string
           p_passphrase?: string
         }
-        Returns: string
+        Returns: Json
       }
       reorder_queue: {
         Args: { p_event_id: string }
@@ -403,14 +471,22 @@ export type Database = {
         Args: {
           p_entry_id: string
           p_event_id: string
-          p_host_participant_id: string
           p_is_speaking: boolean
+          p_session_token: string
         }
         Returns: undefined
       }
       verify_host: {
         Args: { p_event_id: string; p_participant_id: string }
         Returns: boolean
+      }
+      verify_host_by_token: {
+        Args: { p_event_id: string; p_token: string }
+        Returns: boolean
+      }
+      verify_session_token: {
+        Args: { p_event_id: string; p_token: string }
+        Returns: string
       }
     }
     Enums: {

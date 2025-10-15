@@ -389,9 +389,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
   const handleStartSpeaking = async (entryId: string) => {
     try {
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
       const { error } = await supabase.rpc("update_queue_entry_speaking", {
         p_entry_id: entryId,
-        p_host_participant_id: participant?.id,
+        p_session_token: sessionToken,
         p_event_id: eventId,
         p_is_speaking: true,
       });
@@ -423,9 +426,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       if (archiveError) throw archiveError;
 
       // Remove from queue using secure function
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
       const { error: deleteError } = await supabase.rpc("delete_queue_entry", {
         p_entry_id: entryId,
-        p_host_participant_id: participant?.id,
+        p_session_token: sessionToken,
         p_event_id: eventId,
       });
 
@@ -449,9 +455,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
   const handleRemoveFromQueue = async (entryId: string) => {
     try {
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
       const { error } = await supabase.rpc("delete_queue_entry", {
         p_entry_id: entryId,
-        p_host_participant_id: participant?.id,
+        p_session_token: sessionToken,
         p_event_id: eventId,
       });
 
@@ -530,9 +539,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       }
 
       // Delete the request using secure function
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
       const { error: deleteError } = await supabase.rpc("delete_speaking_request", {
         p_request_id: requestId,
-        p_host_participant_id: participant?.id,
+        p_session_token: sessionToken,
         p_event_id: eventId,
       });
 
@@ -573,9 +585,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       // Optimistically remove from UI immediately
       setPendingRequests(prev => prev.filter(req => req.id !== requestId));
       
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
       const { error } = await supabase.rpc("delete_speaking_request", {
         p_request_id: requestId,
-        p_host_participant_id: participant?.id,
+        p_session_token: sessionToken,
         p_event_id: eventId,
       });
 

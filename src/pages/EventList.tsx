@@ -91,16 +91,12 @@ export default function EventList() {
       return;
     }
 
-    const { data, error } = await supabase
-      .from("events")
-      .insert({
-        title,
-        description: description || null,
-        host_password: hostPassword,
-        speaking_mode: formData.speakingMode,
-      })
-      .select()
-      .single();
+    const { data, error } = await supabase.rpc("create_event_secure", {
+      p_title: title,
+      p_description: description || null,
+      p_host_password: hostPassword,
+      p_speaking_mode: formData.speakingMode,
+    });
 
     if (error) {
       toast({
@@ -118,7 +114,7 @@ export default function EventList() {
 
     setOpen(false);
     fetchEvents();
-    navigate(`/event/${data.id}`);
+    navigate(`/event/${data}`);
   };
 
   const handleJoinByCode = (e: React.FormEvent) => {

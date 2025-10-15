@@ -67,14 +67,15 @@ export default function Event() {
     };
 
     // Check for stored participant ID
-    const storedParticipantId = localStorage.getItem(`participant_${eventId}`);
+    const storedParticipantData = localStorage.getItem(`participant_${eventId}`);
     
     const restoreParticipant = async () => {
-      if (storedParticipantId) {
+      if (storedParticipantData) {
+        const stored = JSON.parse(storedParticipantData);
         const { data, error } = await supabase
           .from("participants")
           .select("*")
-          .eq("id", storedParticipantId)
+          .eq("id", stored.id)
           .eq("event_id", eventId)
           .single();
 
@@ -124,6 +125,7 @@ export default function Event() {
 
     try {
       let participantId: string;
+      let sessionToken: string;
 
       if (joinForm.role === "host") {
         const password = joinForm.password.trim();
@@ -156,7 +158,9 @@ export default function Event() {
           return;
         }
 
-        participantId = data;
+        const authData = data as any;
+        participantId = authData.participant_id;
+        sessionToken = authData.session_token;
       } else {
         // Use server-side speaker authentication
         const { data, error } = await supabase.rpc("join_event_as_speaker", {
@@ -175,7 +179,9 @@ export default function Event() {
           return;
         }
 
-        participantId = data;
+        const authData = data as any;
+        participantId = authData.participant_id;
+        sessionToken = authData.session_token;
       }
 
       // Fetch the participant data
@@ -196,7 +202,14 @@ export default function Event() {
 
       setParticipant(participantData);
       setShowJoinDialog(false);
-      localStorage.setItem(`participant_${eventId}`, participantId);
+      localStorage.setItem(
+        `participant_${eventId}`, 
+        JSON.stringify({ 
+          id: participantId,
+          role: joinForm.role,
+          session_token: sessionToken
+        })
+      );
       
       toast({
         title: "Erfolg",
@@ -238,15 +251,13 @@ export default function Event() {
       return;
     }
 
-    const { data, error } = await supabase
-      .from("participants")
-      .select("*")
-      .eq("event_id", eventId)
-      .eq("name", name)
-      .eq("passphrase", passphrase)
-      .single();
+    const { data, error } = await supabase.rpc("authenticate_participant", {
+      p_event_id: eventId,
+      p_name: name,
+      p_passphrase: passphrase,
+    });
 
-    if (error || !data) {
+    if (error) {
       toast({
         title: "Fehler",
         description: "Name oder Passwort falsch",
@@ -255,13 +266,40 @@ export default function Event() {
       return;
     }
 
-    setParticipant(data);
+    const authData = data as any;
+    const participantId = authData.participant_id;
+    const sessionToken = authData.session_token;
+
+    // Fetch the participant data
+    const { data: participantData, error: fetchError } = await supabase
+      .from("participants")
+      .select("*")
+      .eq("id", participantId)
+      .single();
+
+    if (fetchError || !participantData) {
+      toast({
+        title: "Fehler",
+        description: "Teilnehmerdaten konnten nicht geladen werden",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setParticipant(participantData);
     setShowJoinDialog(false);
-    localStorage.setItem(`participant_${eventId}`, data.id);
+    localStorage.setItem(
+      `participant_${eventId}`,
+      JSON.stringify({ 
+        id: participantId,
+        role: participantData.role,
+        session_token: sessionToken
+      })
+    );
 
     toast({
       title: "Willkommen zurück!",
-      description: `Angemeldet als ${data.name}`,
+      description: `Angemeldet als ${participantData.name}`,
     });
   };
 

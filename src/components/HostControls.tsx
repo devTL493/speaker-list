@@ -172,10 +172,19 @@ export function HostControls({ eventId, speakingMode }: Props) {
   }, [eventId]);
 
   const handleApproveRequest = async (requestId: string, participantId: string) => {
-    const storedParticipant = localStorage.getItem(`participant_${eventId}`);
-    const hostParticipantId = storedParticipant ? JSON.parse(storedParticipant).id : null;
-
     try {
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
+      if (!sessionToken) {
+        toast({
+          title: "Error",
+          description: "Host authentication required",
+          variant: "destructive",
+        });
+        return;
+      }
+
       // Add to queue
       const { error: queueError } = await supabase.from("queue_entries").insert({
         event_id: eventId,
@@ -188,7 +197,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       // Delete the request using secure function
       const { error: deleteError } = await supabase.rpc("delete_speaking_request", {
         p_request_id: requestId,
-        p_host_participant_id: hostParticipantId,
+        p_session_token: sessionToken,
         p_event_id: eventId,
       });
 
@@ -219,13 +228,22 @@ export function HostControls({ eventId, speakingMode }: Props) {
   };
 
   const handleRejectRequest = async (requestId: string) => {
-    const storedParticipant = localStorage.getItem(`participant_${eventId}`);
-    const hostParticipantId = storedParticipant ? JSON.parse(storedParticipant).id : null;
-
     try {
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
+      if (!sessionToken) {
+        toast({
+          title: "Error",
+          description: "Host authentication required",
+          variant: "destructive",
+        });
+        return;
+      }
+
       const { error } = await supabase.rpc("delete_speaking_request", {
         p_request_id: requestId,
-        p_host_participant_id: hostParticipantId,
+        p_session_token: sessionToken,
         p_event_id: eventId,
       });
 
@@ -290,7 +308,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
 
     try {
       // Use server-side function to create speaker
-      const { data: participantId, error: createError } = await supabase.rpc(
+      const { data: authData, error: createError } = await supabase.rpc(
         "join_event_as_speaker",
         {
           p_event_id: eventId,
@@ -327,13 +345,22 @@ export function HostControls({ eventId, speakingMode }: Props) {
   };
 
   const handleDeleteParticipant = async (participantId: string) => {
-    const storedParticipant = localStorage.getItem(`participant_${eventId}`);
-    const hostParticipantId = storedParticipant ? JSON.parse(storedParticipant).id : null;
-
     try {
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
+      if (!sessionToken) {
+        toast({
+          title: "Error",
+          description: "Host authentication required",
+          variant: "destructive",
+        });
+        return;
+      }
+
       const { error } = await supabase.rpc("delete_participant", {
         p_participant_id: participantId,
-        p_host_participant_id: hostParticipantId,
+        p_session_token: sessionToken,
         p_event_id: eventId,
       });
 
