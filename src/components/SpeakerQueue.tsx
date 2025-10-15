@@ -518,6 +518,34 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
     });
   };
 
+  const handleCancelRequest = async () => {
+    if (!participant) return;
+
+    try {
+      const { error } = await supabase
+        .from("speaking_requests")
+        .delete()
+        .eq("event_id", eventId)
+        .eq("participant_id", participant.id)
+        .eq("status", "pending");
+
+      if (error) throw error;
+
+      setHasActiveRequest(false);
+      toast({
+        title: "Redewunsch zurückgezogen",
+        description: "Ihr Redewunsch wurde zurückgezogen",
+      });
+    } catch (error) {
+      console.error("Error canceling request:", error);
+      toast({
+        title: "Fehler",
+        description: "Redewunsch konnte nicht zurückgezogen werden",
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleApproveRequest = async (requestId: string, participantId: string) => {
     try {
       // Optimistically remove from UI immediately
@@ -833,11 +861,24 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
             )}
 
             {hasActiveRequest && (
-              <div className="p-3 bg-accent rounded-lg text-center">
-                <p className="text-sm font-medium">Redewunsch gesendet</p>
-                <p className="text-xs text-muted-foreground mt-1">
-                  Warten auf Bestätigung des Hosts
-                </p>
+              <div className="p-3 bg-accent rounded-lg">
+                <div className="flex items-center justify-between gap-3">
+                  <div className="flex-1">
+                    <p className="text-sm font-medium">Redewunsch gesendet</p>
+                    <p className="text-xs text-muted-foreground mt-1">
+                      Warten auf Bestätigung des Hosts
+                    </p>
+                  </div>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleCancelRequest}
+                    className="text-xs"
+                  >
+                    <UserX className="h-3 w-3 sm:mr-1" />
+                    <span className="hidden sm:inline">Zurückziehen</span>
+                  </Button>
+                </div>
               </div>
             )}
 
