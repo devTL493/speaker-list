@@ -12,6 +12,7 @@ import { SpeakerQueue } from "@/components/SpeakerQueue";
 import { HostControls } from "@/components/HostControls";
 import { EventSharing } from "@/components/EventSharing";
 import { Navigation } from "@/components/Navigation";
+import { EventNotepad } from "@/components/EventNotepad";
 
 type Event = {
   id: string;
@@ -303,9 +304,12 @@ export default function Event() {
           <div>
             <SpeakerQueue eventId={eventId!} participant={participant} speakingMode={event.speaking_mode} />
           </div>
-          <div>
+          <div className="space-y-6">
             {participant?.role === "host" && (
               <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
+            )}
+            {participant && (
+              <EventNotepad eventId={eventId!} participant={participant} />
             )}
           </div>
         </div>
