@@ -11,10 +11,19 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus, UserCheck, UserX, Trash2 } from "lucide-react";
+import { TimerConfiguration } from "./TimerConfiguration";
 
 type Props = {
   eventId: string;
   speakingMode: "normal" | "doppel";
+  timerConfig: {
+    total_debate_time_minutes: number | null;
+    speaker_time_seconds: number | null;
+    warning_threshold_seconds: number | null;
+    timer_enabled: boolean;
+    debate_started_at: string | null;
+  };
+  onTimerUpdate: () => void;
 };
 
 type Participant = {
@@ -45,7 +54,7 @@ type SpeakingRequest = {
   };
 };
 
-export function HostControls({ eventId, speakingMode }: Props) {
+export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate }: Props) {
   const { toast } = useToast();
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
@@ -397,7 +406,7 @@ export function HostControls({ eventId, speakingMode }: Props) {
       </CardHeader>
       <CardContent className="px-3 sm:px-6">
         <Tabs defaultValue="lobby" className="w-full">
-          <TabsList className="grid w-full grid-cols-2 gap-1 h-auto">
+          <TabsList className="grid w-full grid-cols-3 gap-1 h-auto">
             <TabsTrigger value="lobby" className="flex-col sm:flex-row gap-1 py-2">
               <span className="text-xs sm:text-sm">Lobby</span>
               {lobbyParticipants.length > 0 && (
@@ -409,6 +418,9 @@ export function HostControls({ eventId, speakingMode }: Props) {
               {requests.length > 0 && (
                 <Badge variant="default" className="text-xs">{requests.length}</Badge>
               )}
+            </TabsTrigger>
+            <TabsTrigger value="timer" className="flex-col sm:flex-row gap-1 py-2">
+              <span className="text-xs sm:text-sm">Timer</span>
             </TabsTrigger>
           </TabsList>
 
@@ -503,6 +515,14 @@ export function HostControls({ eventId, speakingMode }: Props) {
                 Keine offenen Redewünsche
               </p>
             )}
+          </TabsContent>
+
+          <TabsContent value="timer" className="mt-4">
+            <TimerConfiguration
+              eventId={eventId}
+              currentConfig={timerConfig}
+              onConfigUpdate={onTimerUpdate}
+            />
           </TabsContent>
         </Tabs>
       </CardContent>

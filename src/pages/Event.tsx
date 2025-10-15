@@ -13,6 +13,8 @@ import { HostControls } from "@/components/HostControls";
 import { EventSharing } from "@/components/EventSharing";
 import { Navigation } from "@/components/Navigation";
 import { EventNotepad } from "@/components/EventNotepad";
+import { ClockDisplay } from "@/components/ClockDisplay";
+import { DebateTimer } from "@/components/DebateTimer";
 
 type Event = {
   id: string;
@@ -20,6 +22,11 @@ type Event = {
   description: string | null;
   speaking_mode: "normal" | "doppel";
   host_password: string;
+  total_debate_time_minutes: number | null;
+  speaker_time_seconds: number | null;
+  warning_threshold_seconds: number | null;
+  timer_enabled: boolean;
+  debate_started_at: string | null;
 };
 
 type Participant = {
@@ -44,27 +51,29 @@ export default function Event() {
     passphrase: "",
   });
 
+  const fetchEvent = async () => {
+    if (!eventId) return;
+    
+    const { data, error } = await supabase
+      .from("events_public")
+      .select("*")
+      .eq("id", eventId)
+      .single();
+
+    if (error) {
+      toast({
+        title: "Fehler",
+        description: "Veranstaltung nicht gefunden",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setEvent(data as any);
+  };
+
   useEffect(() => {
     if (!eventId) return;
-
-    const fetchEvent = async () => {
-      const { data, error } = await supabase
-        .from("events_public")
-        .select("*")
-        .eq("id", eventId)
-        .single();
-
-      if (error) {
-        toast({
-          title: "Fehler",
-          description: "Veranstaltung nicht gefunden",
-          variant: "destructive",
-        });
-        return;
-      }
-
-      setEvent(data as any);
-    };
 
     // Check for stored participant ID
     const storedParticipantData = localStorage.getItem(`participant_${eventId}`);
@@ -340,10 +349,30 @@ export default function Event() {
 
         <div className="grid md:grid-cols-2 gap-6">
           <div className="space-y-6">
-            <SpeakerQueue eventId={eventId!} participant={participant} speakingMode={event.speaking_mode} />
-            {participant?.role === "host" && (
-              <HostControls eventId={eventId!} speakingMode={event.speaking_mode} />
-            )}
+            <SpeakerQueue
+              eventId={eventId!}
+              participant={participant}
+              speakingMode={event.speaking_mode}
+              timerConfig={{
+                speaker_time_seconds: event.speaker_time_seconds,
+                warning_threshold_seconds: event.warning_threshold_seconds,
+                timer_enabled: event.timer_enabled,
+              }}
+            />
+        {participant?.role === "host" && (
+          <HostControls
+            eventId={eventId!}
+            speakingMode={event.speaking_mode}
+            timerConfig={{
+              total_debate_time_minutes: event.total_debate_time_minutes,
+              speaker_time_seconds: event.speaker_time_seconds,
+              warning_threshold_seconds: event.warning_threshold_seconds,
+              timer_enabled: event.timer_enabled,
+              debate_started_at: event.debate_started_at,
+            }}
+            onTimerUpdate={fetchEvent}
+          />
+        )}
           </div>
           
           <div>

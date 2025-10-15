@@ -17,30 +17,45 @@ export type Database = {
       events: {
         Row: {
           created_at: string
+          debate_started_at: string | null
           description: string | null
           host_password_hash: string
           id: string
           is_active: boolean
+          speaker_time_seconds: number | null
           speaking_mode: Database["public"]["Enums"]["speaking_mode"]
+          timer_enabled: boolean | null
           title: string
+          total_debate_time_minutes: number | null
+          warning_threshold_seconds: number | null
         }
         Insert: {
           created_at?: string
+          debate_started_at?: string | null
           description?: string | null
           host_password_hash: string
           id?: string
           is_active?: boolean
+          speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
+          timer_enabled?: boolean | null
           title: string
+          total_debate_time_minutes?: number | null
+          warning_threshold_seconds?: number | null
         }
         Update: {
           created_at?: string
+          debate_started_at?: string | null
           description?: string | null
           host_password_hash?: string
           id?: string
           is_active?: boolean
+          speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
+          timer_enabled?: boolean | null
           title?: string
+          total_debate_time_minutes?: number | null
+          warning_threshold_seconds?: number | null
         }
         Relationships: []
       }
@@ -317,6 +332,58 @@ export type Database = {
           },
           {
             foreignKeyName: "speaker_archive_participant_id_fkey"
+            columns: ["participant_id"]
+            isOneToOne: false
+            referencedRelation: "participants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      speaker_timers: {
+        Row: {
+          created_at: string
+          elapsed_seconds: number
+          event_id: string
+          id: string
+          is_active: boolean
+          participant_id: string
+          started_at: string
+        }
+        Insert: {
+          created_at?: string
+          elapsed_seconds?: number
+          event_id: string
+          id?: string
+          is_active?: boolean
+          participant_id: string
+          started_at?: string
+        }
+        Update: {
+          created_at?: string
+          elapsed_seconds?: number
+          event_id?: string
+          id?: string
+          is_active?: boolean
+          participant_id?: string
+          started_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "speaker_timers_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "speaker_timers_event_id_fkey"
+            columns: ["event_id"]
+            isOneToOne: false
+            referencedRelation: "events_public"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "speaker_timers_participant_id_fkey"
             columns: ["participant_id"]
             isOneToOne: false
             referencedRelation: "participants"

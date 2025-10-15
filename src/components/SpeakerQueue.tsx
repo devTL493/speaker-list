@@ -22,6 +22,10 @@ import {
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
 import { CSS } from '@dnd-kit/utilities';
+import { EventSharing } from "./EventSharing";
+import { FloatingToolbar } from "./FloatingToolbar";
+import { debounce } from "@/lib/utils";
+import { SpeakerTimer } from "./SpeakerTimer";
 
 type QueueEntry = {
   id: string;
@@ -72,6 +76,11 @@ type Props = {
   eventId: string;
   participant: Participant | null;
   speakingMode: "normal" | "doppel";
+  timerConfig: {
+    speaker_time_seconds: number | null;
+    warning_threshold_seconds: number | null;
+    timer_enabled: boolean;
+  };
 };
 
 function SortableQueueItem({ 
@@ -159,7 +168,7 @@ function SortableQueueItem({
   );
 }
 
-export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
+export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }: Props) {
   const { toast } = useToast();
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [archive, setArchive] = useState<ArchiveEntry[]>([]);
@@ -392,6 +401,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       const storedParticipant = localStorage.getItem(`participant_${eventId}`);
       const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
 
+      // Get the participant ID from the entry
+      const entry = queue.find(e => e.id === entryId);
+      if (!entry) throw new Error("Queue entry not found");
+
       const { error } = await supabase.rpc("update_queue_entry_speaking", {
         p_entry_id: entryId,
         p_session_token: sessionToken,
@@ -400,6 +413,21 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       });
 
       if (error) throw error;
+
+      // Create timer record if timer is enabled
+      if (timerConfig.timer_enabled) {
+        const { error: timerError } = await supabase
+          .from("speaker_timers")
+          .insert({
+            event_id: eventId,
+            participant_id: entry.participant.id,
+            started_at: new Date().toISOString(),
+            elapsed_seconds: 0,
+            is_active: true,
+          });
+
+        if (timerError) console.error("Error creating timer:", timerError);
+      }
 
       toast({
         title: "Redner*in aktiv",
@@ -417,6 +445,18 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
   const handleMarkSpoken = async (entryId: string, participantId: string) => {
     try {
+      // Stop the timer if enabled
+      if (timerConfig.timer_enabled) {
+        const { error: timerError } = await supabase
+          .from("speaker_timers")
+          .update({ is_active: false })
+          .eq("event_id", eventId)
+          .eq("participant_id", participantId)
+          .eq("is_active", true);
+
+        if (timerError) console.error("Error stopping timer:", timerError);
+      }
+
       // Add to archive
       const { error: archiveError } = await supabase.from("speaker_archive").insert({
         event_id: eventId,
@@ -786,13 +826,22 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
 
   return (
     <Card>
-      <CardHeader>
-        <div className="flex items-center justify-between">
-          <CardTitle className="flex items-center gap-2">
-            <Mic className="h-5 w-5" />
-            Redeliste
-          </CardTitle>
-          <div className="flex gap-2">
+        <CardHeader>
+          <div className="flex items-center justify-between gap-4">
+            <CardTitle className="flex items-center gap-2">
+              <Mic className="h-5 w-5" />
+              Redeliste
+            </CardTitle>
+            
+            {timerConfig.timer_enabled && (
+              <SpeakerTimer
+                eventId={eventId}
+                speakerTimeLimit={timerConfig.speaker_time_seconds}
+                warningThresholdSeconds={timerConfig.warning_threshold_seconds || 30}
+              />
+            )}
+
+            <div className="flex gap-2">
             {isHost && (
               <>
                 <Button
