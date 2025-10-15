@@ -715,6 +715,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
     return result;
   };
 
+  // Deduplicate: Filter out pending requests for participants already in confirmed queue
+  const confirmedParticipantIds = new Set(
+    upcomingQueue.map(entry => entry.participant.id)
+  );
+  
+  const uniquePendingRequests = visiblePendingRequests.filter(
+    request => !confirmedParticipantIds.has(request.participant.id)
+  );
+
   // Create combined list of all items (confirmed + pending)
   const allItems: UnifiedQueueItem[] = [
     ...upcomingQueue.map(entry => ({
@@ -722,7 +731,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode }: Props) {
       position: 0, // Will be calculated by sortByQuotaRules
       data: entry
     })),
-    ...visiblePendingRequests.map(request => ({
+    ...uniquePendingRequests.map(request => ({
       type: 'pending' as const,
       position: 0, // Will be calculated by sortByQuotaRules
       data: request
