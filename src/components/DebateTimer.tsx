@@ -75,10 +75,16 @@ export const DebateTimer = ({
   // NOTE: Timer continues regardless of queue state (empty or not)
   // It only depends on actualDebateStartTime which persists in the database
   useEffect(() => {
+    console.log("DebateTimer: Props changed", {
+      actualDebateStartTime,
+      debatePaused,
+      totalMinutes,
+      accumulatedPause
+    });
+    
     // If debate hasn't actually started yet (no speaker has begun), show full time
     if (!actualDebateStartTime) {
       console.log("DebateTimer: actualDebateStartTime is null, showing full time");
-      console.log("DebateTimer: Props:", { totalMinutes, actualDebateStartTime, debatePaused, debateStartedAt });
       setRemainingSeconds(totalMinutes * 60);
       return;
     }
@@ -120,8 +126,22 @@ export const DebateTimer = ({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
-                onClick={!actualDebateStartTime || debatePaused ? (debatePaused ? onResume : onStart) : () => {}}
-                disabled={actualDebateStartTime && !debatePaused}
+                onClick={() => {
+                  console.log("DebateTimer: Play button clicked", {
+                    actualDebateStartTime,
+                    debatePaused,
+                    action: !actualDebateStartTime ? 'start' : debatePaused ? 'resume' : 'already-running'
+                  });
+                  
+                  if (!actualDebateStartTime) {
+                    onStart();
+                  } else if (debatePaused) {
+                    onResume();
+                  } else {
+                    console.warn("DebateTimer: Button clicked but timer already running");
+                  }
+                }}
+                disabled={!isHost || (actualDebateStartTime && !debatePaused)}
               >
                 <Play className="h-4 w-4" />
               </Button>

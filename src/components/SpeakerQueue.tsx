@@ -289,6 +289,22 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     fetchPendingRequests();
     checkActiveRequest();
 
+    // If queue is empty, ensure all timers are stopped
+    const checkAndStopTimers = async () => {
+      if (queue.length === 0) {
+        console.log("SpeakerQueue: Queue is empty, stopping all timers");
+        const { error } = await supabase
+          .from("speaker_timers")
+          .update({ is_active: false })
+          .eq("event_id", eventId)
+          .eq("is_active", true);
+        
+        if (error) console.error("Error stopping timers:", error);
+      }
+    };
+    
+    checkAndStopTimers();
+
     // Subscribe to queue changes with logging
     const queueChannel = supabase
       .channel(`queue-speaker-${eventId}`)
@@ -451,6 +467,16 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       // Create timer record if timer is enabled
       if (timerConfig.timer_enabled) {
+        // Delete all old inactive timers for this event to prevent accumulation
+        await supabase
+          .from("speaker_timers")
+          .delete()
+          .eq("event_id", eventId)
+          .eq("is_active", false);
+        
+        console.log("SpeakerQueue: Cleaned up old inactive timers");
+        
+        // Now create the new timer
         const { error: timerError } = await supabase
           .from("speaker_timers")
           .insert({
@@ -601,7 +627,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const handleRemoveFromQueue = async (entryId: string) => {
     if (loadingButtons[`remove-${entryId}`]) return;
     
+    console.log("SpeakerQueue: Starting removal for entryId:", entryId);
+    console.log("SpeakerQueue: Current queue before removal:", queue.length, "entries");
+    
     setLoadingButtons(prev => ({ ...prev, [`remove-${entryId}`]: true }));
+    
+    // Optimistic UI update - immediately remove from local state
+    const originalQueue = [...queue];
+    setQueue(prev => prev.filter(entry => entry.id !== entryId));
+    console.log("SpeakerQueue: Optimistically removed from queue");
     
     try {
       let sessionToken = localStorage.getItem(`host_session_${eventId}`);
@@ -622,9 +656,34 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         p_event_id: eventId,
       });
 
-      if (error) throw error;
+      if (error) {
+        console.error("SpeakerQueue: Delete error:", error);
+        // Rollback optimistic update
+        setQueue(originalQueue);
+        throw error;
+      }
 
+      console.log("SpeakerQueue: Successfully deleted from queue");
+      
       await supabase.rpc("reorder_queue", { p_event_id: eventId });
+      console.log("SpeakerQueue: Successfully reordered queue");
+      
+      // Force refetch to ensure UI is in sync
+      console.log("SpeakerQueue: Force fetching queue after removal");
+      const { data: updatedQueue } = await supabase
+        .from("queue_entries")
+        .select(`
+          id,
+          position,
+          has_spoken,
+          is_speaking,
+          participant:participants(id, name, gender)
+        `)
+        .eq("event_id", eventId)
+        .order("position");
+      
+      console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
+      setQueue(updatedQueue || []);
 
       toast({
         title: "Aus der Liste entfernt",

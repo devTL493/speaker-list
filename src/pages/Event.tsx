@@ -147,6 +147,12 @@ export default function Event() {
     restoreParticipant();
   }, [eventId, toast]);
 
+  // Monitor event.actual_debate_start_time changes for debugging
+  useEffect(() => {
+    console.log("Event.tsx: event.actual_debate_start_time changed to:", event?.actual_debate_start_time);
+    console.log("Event.tsx: Full event state:", event);
+  }, [event?.actual_debate_start_time]);
+
   const handleStartDebate = async () => {
     try {
       console.log("Event.tsx: handleStartDebate called");
