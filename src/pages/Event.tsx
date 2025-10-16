@@ -149,11 +149,15 @@ export default function Event() {
 
   const handleStartDebate = async () => {
     try {
+      console.log("Event.tsx: handleStartDebate called");
+      
       const { data: currentEvent } = await supabase
         .from("events")
         .select("debate_started_at, actual_debate_start_time")
         .eq("id", eventId)
         .single();
+      
+      console.log("Event.tsx: Current event state:", currentEvent);
       
       const updateData: any = {
         actual_debate_start_time: new Date().toISOString(),
@@ -164,6 +168,8 @@ export default function Event() {
         updateData.debate_started_at = new Date().toISOString();
       }
       
+      console.log("Event.tsx: Updating with:", updateData);
+      
       const { error } = await supabase
         .from("events")
         .update(updateData)
@@ -171,11 +177,17 @@ export default function Event() {
 
       if (error) throw error;
 
+      console.log("Event.tsx: Update successful, fetching latest event data");
+      
+      // Force immediate refetch to update UI
+      await fetchEvent();
+
       toast({
         title: "Debate gestartet",
         description: "Der Debate-Timer läuft jetzt",
       });
     } catch (error: any) {
+      console.error("Event.tsx: Error in handleStartDebate:", error);
       toast({
         title: "Fehler",
         description: error.message,

@@ -484,7 +484,14 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     if (loadingButtons[`mark-${entryId}`]) return;
     
     console.log("SpeakerQueue: Starting handleMarkSpoken for:", name, "entryId:", entryId);
+    console.log("SpeakerQueue: Current queue before mark:", queue.length, "entries");
+    
     setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: true }));
+    
+    // Optimistically remove from UI immediately
+    const originalQueue = [...queue];
+    setQueue(prev => prev.filter(entry => entry.id !== entryId));
+    console.log("SpeakerQueue: Optimistically removed from queue");
     
     try {
       // Stop the timer if enabled
@@ -509,6 +516,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       if (archiveError) {
         console.error("SpeakerQueue: Archive error:", archiveError);
+        // Rollback optimistic update
+        setQueue(originalQueue);
         throw archiveError;
       }
       console.log("SpeakerQueue: Successfully added to archive");
@@ -535,6 +544,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       if (deleteError) {
         console.error("SpeakerQueue: Delete error:", deleteError);
+        // Rollback optimistic update
+        setQueue(originalQueue);
         throw deleteError;
       }
       console.log("SpeakerQueue: Successfully deleted from queue");
@@ -542,6 +553,34 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       console.log("SpeakerQueue: Reordering queue");
       await supabase.rpc("reorder_queue", { p_event_id: eventId });
       console.log("SpeakerQueue: Successfully reordered queue");
+
+      // Force immediate refetch to ensure UI is in sync
+      console.log("SpeakerQueue: Force fetching queue after mark as done");
+      const { data: updatedQueue } = await supabase
+        .from("queue_entries")
+        .select(`
+          id,
+          position,
+          has_spoken,
+          is_speaking,
+          participant:participants(id, name, gender)
+        `)
+        .eq("event_id", eventId)
+        .order("position");
+      
+      console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
+      setQueue(updatedQueue || []);
+      
+      // Also refetch archive to update counts
+      const { data: updatedArchive } = await supabase
+        .from("speaker_archive")
+        .select("id, participant_id, spoke_at, participant:participants(name, gender)")
+        .eq("event_id", eventId)
+        .order("spoke_at", { ascending: false });
+      
+      if (updatedArchive) {
+        setArchive(updatedArchive as any);
+      }
 
       toast({
         title: "Als gesprochen markiert",
