@@ -507,7 +507,17 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       if (archiveError) throw archiveError;
 
       // Remove from queue using secure function (requires host session token)
-      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      let sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+        if (storedParticipant) {
+          const parsed = JSON.parse(storedParticipant);
+          if (parsed.role === 'host') {
+            sessionToken = parsed.session_token;
+            localStorage.setItem(`host_session_${eventId}`, sessionToken);
+          }
+        }
+      }
 
       const { error: deleteError } = await supabase.rpc("delete_queue_entry", {
         p_entry_id: entryId,
@@ -541,7 +551,17 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     setLoadingButtons(prev => ({ ...prev, [`remove-${entryId}`]: true }));
     
     try {
-      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      let sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+        if (storedParticipant) {
+          const parsed = JSON.parse(storedParticipant);
+          if (parsed.role === 'host') {
+            sessionToken = parsed.session_token;
+            localStorage.setItem(`host_session_${eventId}`, sessionToken);
+          }
+        }
+      }
 
       const { error } = await supabase.rpc("delete_queue_entry", {
         p_entry_id: entryId,

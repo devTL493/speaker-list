@@ -122,6 +122,12 @@ export default function Event() {
         if (data && !error) {
           setParticipant(data);
           setShowJoinDialog(false);
+          
+          // If this is a host, restore their session token for admin operations
+          if (data.role === 'host' && stored.session_token) {
+            localStorage.setItem(`host_session_${eventId}`, stored.session_token);
+          }
+          
           toast({
             title: "Willkommen zurück!",
             description: `Angemeldet als ${data.name}`,
