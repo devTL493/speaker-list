@@ -71,46 +71,55 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
   });
 
   const fetchData = async () => {
-    // Fetch all participants (speakers only, not hosts)
-    const { data: participantsData } = await supabase
-      .from("participants")
-      .select("*")
-      .eq("event_id", eventId)
-      .eq("role", "speaker");
+    try {
+      console.log("HostControls: fetchData called at", new Date().toISOString());
+      
+      // Fetch all participants (speakers only, not hosts)
+      const { data: participantsData } = await supabase
+        .from("participants")
+        .select("*")
+        .eq("event_id", eventId)
+        .eq("role", "speaker");
 
-    if (participantsData) {
-      setParticipants(participantsData);
-    }
+      console.log("HostControls: Participants fetched:", participantsData?.length || 0);
+      if (participantsData) {
+        setParticipants(participantsData);
+      }
 
-    // Fetch queue
-    const { data: queueData } = await supabase
-      .from("queue_entries")
-      .select(`
-        id,
-        position,
-        has_spoken,
-        is_speaking,
-        participant:participants(id, name, gender)
-      `)
-      .eq("event_id", eventId)
-      .order("position");
+      // Fetch queue
+      const { data: queueData } = await supabase
+        .from("queue_entries")
+        .select(`
+          id,
+          position,
+          has_spoken,
+          is_speaking,
+          participant:participants(id, name, gender)
+        `)
+        .eq("event_id", eventId)
+        .order("position");
 
-    if (queueData) {
-      setQueue(queueData as any);
-    }
+      console.log("HostControls: Queue fetched:", queueData?.length || 0);
+      if (queueData) {
+        setQueue(queueData as any);
+      }
 
-    // Fetch pending speaking requests
-    const { data: requestsData } = await supabase
-      .from("speaking_requests")
-      .select(`
-        id,
-        participant:participants(id, name, gender)
-      `)
-      .eq("event_id", eventId)
-      .eq("status", "pending");
+      // Fetch pending speaking requests
+      const { data: requestsData } = await supabase
+        .from("speaking_requests")
+        .select(`
+          id,
+          participant:participants(id, name, gender)
+        `)
+        .eq("event_id", eventId)
+        .eq("status", "pending");
 
-    if (requestsData) {
-      setRequests(requestsData as any);
+      console.log("HostControls: Requests fetched:", requestsData?.length || 0);
+      if (requestsData) {
+        setRequests(requestsData as any);
+      }
+    } catch (error) {
+      console.error("HostControls: Error in fetchData:", error);
     }
   };
 
@@ -427,10 +436,18 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
   };
 
   // Get participants not in queue (lobby)
-  const participantsInQueue = queue.map((entry) => entry.participant.id);
-  const lobbyParticipants = participants.filter(
-    (p) => !participantsInQueue.includes(p.id)
-  );
+    const participantsInQueue = queue.map((entry) => entry.participant.id);
+    const lobbyParticipants = participants.filter(
+      (p) => !participantsInQueue.includes(p.id)
+    );
+    
+    console.log("HostControls render:", {
+      totalParticipants: participants.length,
+      queueSize: queue.length,
+      participantsInQueue,
+      lobbyParticipantsCount: lobbyParticipants.length,
+      lobbyParticipants: lobbyParticipants.map(p => ({ id: p.id, name: p.name })),
+    });
 
   return (
     <Card>

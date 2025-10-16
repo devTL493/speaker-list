@@ -483,11 +483,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const handleMarkSpoken = async (entryId: string, participantId: string, name: string) => {
     if (loadingButtons[`mark-${entryId}`]) return;
     
+    console.log("SpeakerQueue: Starting handleMarkSpoken for:", name, "entryId:", entryId);
     setLoadingButtons(prev => ({ ...prev, [`mark-${entryId}`]: true }));
     
     try {
       // Stop the timer if enabled
       if (timerConfig.timer_enabled) {
+        console.log("SpeakerQueue: Stopping timer for participant");
         const { error: timerError } = await supabase
           .from("speaker_timers")
           .update({ is_active: false })
@@ -499,12 +501,17 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       }
 
       // Add to archive
+      console.log("SpeakerQueue: Adding to archive");
       const { error: archiveError } = await supabase.from("speaker_archive").insert({
         event_id: eventId,
         participant_id: participantId,
       });
 
-      if (archiveError) throw archiveError;
+      if (archiveError) {
+        console.error("SpeakerQueue: Archive error:", archiveError);
+        throw archiveError;
+      }
+      console.log("SpeakerQueue: Successfully added to archive");
 
       // Remove from queue using secure function (requires host session token)
       let sessionToken = localStorage.getItem(`host_session_${eventId}`);
@@ -519,15 +526,22 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         }
       }
 
+      console.log("SpeakerQueue: Deleting from queue");
       const { error: deleteError } = await supabase.rpc("delete_queue_entry", {
         p_entry_id: entryId,
         p_session_token: sessionToken,
         p_event_id: eventId,
       });
 
-      if (deleteError) throw deleteError;
+      if (deleteError) {
+        console.error("SpeakerQueue: Delete error:", deleteError);
+        throw deleteError;
+      }
+      console.log("SpeakerQueue: Successfully deleted from queue");
       
+      console.log("SpeakerQueue: Reordering queue");
       await supabase.rpc("reorder_queue", { p_event_id: eventId });
+      console.log("SpeakerQueue: Successfully reordered queue");
 
       toast({
         title: "Als gesprochen markiert",

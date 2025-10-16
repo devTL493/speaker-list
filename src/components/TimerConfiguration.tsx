@@ -12,8 +12,7 @@ import {
 } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Play, RotateCcw, Timer, Pause, Trash2 } from "lucide-react";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
+import { RotateCcw, Timer } from "lucide-react";
 
 interface TimerConfigurationProps {
   eventId: string;
@@ -353,85 +352,10 @@ export const TimerConfiguration = ({
           <Button onClick={handleSaveConfig} className="flex-1">
             Einstellungen speichern
           </Button>
-          {!currentConfig.debate_started_at ? (
-            <Button
-              onClick={handleStartDebate}
-              variant="secondary"
-              disabled={!timerEnabled}
-              className="flex-1"
-            >
-              <Play className="h-4 w-4 mr-2" />
-              Debate starten
-            </Button>
-          ) : currentConfig.debate_started_at && !currentConfig.actual_debate_start_time ? (
-            <Button
-              onClick={handleManualStartDebateTimer}
-              variant="secondary"
-              className="flex-1"
-            >
-              <Timer className="h-4 w-4 mr-2" />
-              Debate-Timer manuell starten
-            </Button>
-          ) : (
-            <>
-              {currentConfig.debate_paused ? (
-                <Button
-                  onClick={handleResumeDebate}
-                  variant="secondary"
-                  className="flex-1"
-                >
-                  <Play className="h-4 w-4 mr-2" />
-                  Fortsetzen
-                </Button>
-              ) : (
-                <Button
-                  onClick={handlePauseDebate}
-                  variant="secondary"
-                  className="flex-1"
-                >
-                  <Pause className="h-4 w-4 mr-2" />
-                  Pausieren
-                </Button>
-              )}
-            </>
-          )}
-          <Button
-            onClick={handleResetTimers}
-            variant="outline"
-            className="flex-1"
-          >
+          <Button onClick={handleResetTimers} variant="outline" className="flex-1">
             <RotateCcw className="h-4 w-4 mr-2" />
-            Zurücksetzen
+            Alle Timer zurücksetzen
           </Button>
-        </div>
-
-        {/* Delete Event Section */}
-        <div className="pt-6 mt-6 border-t">
-          <div className="space-y-2">
-            <h4 className="text-sm font-medium text-muted-foreground">Danger Zone</h4>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button variant="destructive" className="w-full">
-                  <Trash2 className="h-4 w-4 mr-2" />
-                  Veranstaltung löschen
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>Veranstaltung wirklich löschen?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    Diese Aktion kann nicht rückgängig gemacht werden. Alle Daten dieser Veranstaltung werden dauerhaft gelöscht.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel>Abbrechen</AlertDialogCancel>
-                  <AlertDialogAction onClick={handleDeleteEvent} className="bg-destructive text-destructive-foreground">
-                    Löschen
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
         </div>
       </CardContent>
     </Card>

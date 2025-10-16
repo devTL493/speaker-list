@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useEffect, useState, useCallback } from "react";
+import { useParams, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -16,6 +16,8 @@ import { EventNotepad } from "@/components/EventNotepad";
 import { ClockDisplay } from "@/components/ClockDisplay";
 import { DebateTimer } from "@/components/DebateTimer";
 import { SpeakerTimer } from "@/components/SpeakerTimer";
+import { Trash2 } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 type Event = {
   id: string;
@@ -43,11 +45,13 @@ type Participant = {
 
 export default function Event() {
   const { eventId } = useParams();
+  const navigate = useNavigate();
   const { toast } = useToast();
   const [event, setEvent] = useState<Event | null>(null);
   const [participant, setParticipant] = useState<Participant | null>(null);
   const [showJoinDialog, setShowJoinDialog] = useState(true);
   const [isSigningBackIn, setIsSigningBackIn] = useState(false);
+  const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [joinForm, setJoinForm] = useState({
     name: "",
     role: "speaker" as "host" | "speaker",
@@ -142,6 +146,131 @@ export default function Event() {
     fetchEvent();
     restoreParticipant();
   }, [eventId, toast]);
+
+  const handleStartDebate = async () => {
+    try {
+      const { error } = await supabase
+        .from("events")
+        .update({
+          actual_debate_start_time: new Date().toISOString(),
+        })
+        .eq("id", eventId);
+
+      if (error) throw error;
+
+      toast({
+        title: "Debate gestartet",
+        description: "Der Debate-Timer läuft jetzt",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handlePauseDebate = async () => {
+    try {
+      const { error } = await supabase
+        .from("events")
+        .update({
+          debate_paused: true,
+          debate_pause_time: new Date().toISOString(),
+        })
+        .eq("id", eventId);
+
+      if (error) throw error;
+
+      toast({
+        title: "Debate pausiert",
+        description: "Der Timer wurde angehalten",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleResumeDebate = async () => {
+    try {
+      const { data: currentEvent } = await supabase
+        .from("events")
+        .select("debate_pause_time, debate_accumulated_pause")
+        .eq("id", eventId)
+        .single();
+
+      if (currentEvent?.debate_pause_time) {
+        const pauseDuration = Math.floor(
+          (Date.now() - new Date(currentEvent.debate_pause_time).getTime()) / 1000
+        );
+        const newAccumulatedPause = (currentEvent.debate_accumulated_pause || 0) + pauseDuration;
+
+        const { error } = await supabase
+          .from("events")
+          .update({
+            debate_paused: false,
+            debate_pause_time: null,
+            debate_accumulated_pause: newAccumulatedPause,
+          })
+          .eq("id", eventId);
+
+        if (error) throw error;
+      }
+
+      toast({
+        title: "Debate fortgesetzt",
+        description: "Der Timer läuft wieder",
+      });
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDeleteEvent = async () => {
+    try {
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Fehler",
+          description: "Host-Authentifizierung erforderlich",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const { error } = await supabase.rpc("delete_event_secure", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
+
+      if (error) throw error;
+
+      localStorage.removeItem(`participant_${eventId}`);
+      localStorage.removeItem(`host_session_${eventId}`);
+
+      toast({
+        title: "Veranstaltung gelöscht",
+        description: "Die Veranstaltung wurde erfolgreich gelöscht",
+      });
+
+      navigate("/events");
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -378,6 +507,10 @@ export default function Event() {
               debatePaused={event.debate_paused}
               accumulatedPause={event.debate_accumulated_pause || 0}
               eventId={eventId!}
+              isHost={participant?.role === "host"}
+              onStart={handleStartDebate}
+              onPause={handlePauseDebate}
+              onResume={handleResumeDebate}
             />
             <SpeakerTimer
               eventId={eventId!}
@@ -392,8 +525,18 @@ export default function Event() {
         <div className="max-w-6xl mx-auto space-y-6">
           <Card>
             <CardHeader className="relative">
-              {/* EventSharing - absolute positioned top-right */}
-              <div className="absolute top-4 right-4">
+              {/* EventSharing and Delete - absolute positioned top-right */}
+              <div className="absolute top-4 right-4 flex items-center gap-2">
+                {participant?.role === "host" && (
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    onClick={() => setShowDeleteDialog(true)}
+                    className="text-muted-foreground hover:text-destructive"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
                 <EventSharing eventId={eventId!} />
               </div>
 
@@ -411,6 +554,24 @@ export default function Event() {
               </div>
             </CardHeader>
           </Card>
+
+          {/* Delete Confirmation Dialog */}
+          <AlertDialog open={showDeleteDialog} onOpenChange={setShowDeleteDialog}>
+            <AlertDialogContent>
+              <AlertDialogHeader>
+                <AlertDialogTitle>Veranstaltung wirklich löschen?</AlertDialogTitle>
+                <AlertDialogDescription>
+                  Diese Aktion kann nicht rückgängig gemacht werden. Alle Daten dieser Veranstaltung werden dauerhaft gelöscht.
+                </AlertDialogDescription>
+              </AlertDialogHeader>
+              <AlertDialogFooter>
+                <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+                <AlertDialogAction onClick={handleDeleteEvent} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+                  Löschen
+                </AlertDialogAction>
+              </AlertDialogFooter>
+            </AlertDialogContent>
+          </AlertDialog>
 
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-6">

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import { Timer } from "lucide-react";
+import { Timer, Play, Pause } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { supabase } from "@/integrations/supabase/client";
+import { Button } from "@/components/ui/button";
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 
 interface DebateTimerProps {
   totalMinutes: number;
@@ -11,6 +13,10 @@ interface DebateTimerProps {
   debatePaused: boolean;
   accumulatedPause: number;
   eventId: string;
+  isHost: boolean;
+  onStart: () => void;
+  onPause: () => void;
+  onResume: () => void;
 }
 
 export const DebateTimer = ({
@@ -21,6 +27,10 @@ export const DebateTimer = ({
   debatePaused,
   accumulatedPause,
   eventId,
+  isHost,
+  onStart,
+  onPause,
+  onResume,
 }: DebateTimerProps) => {
   const [remainingSeconds, setRemainingSeconds] = useState(totalMinutes * 60);
   const [anySpeakerActive, setAnySpeakerActive] = useState(false);
@@ -102,6 +112,27 @@ export const DebateTimer = ({
 
   return (
     <div className="flex items-center gap-2">
+      {isHost && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={!actualDebateStartTime ? onStart : debatePaused ? onResume : () => {}}
+                disabled={actualDebateStartTime && !debatePaused}
+              >
+                <Play className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {!actualDebateStartTime ? "Debate starten" : debatePaused ? "Fortsetzen" : "Läuft"}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
+      
       <Timer className="h-5 w-5" />
       <div className="flex flex-col items-center">
         <span className="text-xs text-muted-foreground">
@@ -120,6 +151,27 @@ export const DebateTimer = ({
           {String(minutes).padStart(2, "0")}:{String(seconds).padStart(2, "0")}
         </span>
       </div>
+      
+      {isHost && (
+        <TooltipProvider>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                variant="ghost"
+                size="icon"
+                className="h-8 w-8"
+                onClick={onPause}
+                disabled={!actualDebateStartTime || debatePaused}
+              >
+                <Pause className="h-4 w-4" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>
+              {!actualDebateStartTime ? "Noch nicht gestartet" : debatePaused ? "Bereits pausiert" : "Pausieren"}
+            </TooltipContent>
+          </Tooltip>
+        </TooltipProvider>
+      )}
     </div>
   );
 };
