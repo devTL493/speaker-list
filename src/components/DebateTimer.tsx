@@ -24,7 +24,6 @@ type DebateTimerState = {
   actualDebateStartTime: string | null;
   debatePaused: boolean;
   accumulatedPause: number;
-  debatePauseTime: string | null;
 };
 
 export const DebateTimer = ({
@@ -42,17 +41,85 @@ export const DebateTimer = ({
   onResume,
 }: DebateTimerProps) => {
   const [remainingSeconds, setRemainingSeconds] = useState(totalMinutes * 60);
+  const [anySpeakerActive, setAnySpeakerActive] = useState(false);
   const [timerState, setTimerState] = useState<DebateTimerState>({
     actualDebateStartTime,
     debatePaused,
     accumulatedPause: accumulatedPause ?? 0,
-    debatePauseTime: debatePauseTime ?? null,
   });
 
   const effectiveStartTime = timerState.actualDebateStartTime;
   const effectivePaused = timerState.debatePaused;
   const effectiveAccumulatedPause = timerState.accumulatedPause || 0;
-  const effectivePauseStartedAt = timerState.debatePauseTime;
+
+  // Ensure local timer state stays in sync with incoming props (e.g. on initial render)
+  useEffect(() => {
+    setTimerState({
+      actualDebateStartTime,
+      debatePaused,
+      accumulatedPause: accumulatedPause ?? 0,
+    });
+  }, [actualDebateStartTime, debatePaused, accumulatedPause]);
+
+  // Load debate timer state directly from Supabase to avoid stale props and subscribe for updates
+  useEffect(() => {
+    const fetchTimerState = async () => {
+      const { data, error } = await supabase
+        .from("events_public")
+        .select(
+          "actual_debate_start_time, debate_paused, debate_accumulated_pause"
+        )
+        .eq("id", eventId)
+        .maybeSingle();
+
+      if (error) {
+        console.error("DebateTimer: Failed to fetch timer state", error);
+        return;
+      }
+
+      if (data) {
+        setTimerState({
+          actualDebateStartTime: data.actual_debate_start_time,
+          debatePaused: data.debate_paused,
+          accumulatedPause: data.debate_accumulated_pause || 0,
+        });
+      }
+    };
+
+    fetchTimerState();
+
+    const channel = supabase
+      .channel(`debate-timer-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "events",
+          filter: `id=eq.${eventId}`,
+        },
+        (payload) => {
+          const newState = payload.new as {
+            actual_debate_start_time?: string | null;
+            debate_paused?: boolean | null;
+            debate_accumulated_pause?: number | null;
+          };
+
+          setTimerState((current) => ({
+            actualDebateStartTime:
+              newState.actual_debate_start_time ?? current.actualDebateStartTime,
+            debatePaused: newState.debate_paused ?? current.debatePaused,
+            accumulatedPause:
+              newState.debate_accumulated_pause ?? current.accumulatedPause,
+          }));
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(channel);
+    };
+  }, [eventId]);
 
   // Ensure local timer state stays in sync with incoming props (e.g. on initial render)
   useEffect(() => {
@@ -188,48 +255,12 @@ export const DebateTimer = ({
     });
 
     if (!effectiveStartTime) {
-      const now = new Date().toISOString();
-      setTimerState({
-        actualDebateStartTime: now,
-        debatePaused: false,
-        accumulatedPause: 0,
-        debatePauseTime: null,
-      });
       onStart();
     } else if (effectivePaused) {
-      const additionalPause = effectivePauseStartedAt
-        ? Math.floor(
-            (Date.now() - new Date(effectivePauseStartedAt).getTime()) / 1000
-          )
-        : 0;
-
-      setTimerState((current) => ({
-        actualDebateStartTime: current.actualDebateStartTime,
-        debatePaused: false,
-        accumulatedPause: (current.accumulatedPause || 0) + additionalPause,
-        debatePauseTime: null,
-      }));
       onResume();
     } else {
       console.warn("DebateTimer: Button clicked but timer already running");
     }
-  };
-
-  const handlePauseClick = () => {
-    if (!effectiveStartTime || effectivePaused) {
-      onPause();
-      return;
-    }
-
-    const pauseTime = new Date().toISOString();
-    setTimerState((current) => ({
-      actualDebateStartTime: current.actualDebateStartTime,
-      debatePaused: true,
-      accumulatedPause: current.accumulatedPause || 0,
-      debatePauseTime: pauseTime,
-    }));
-
-    onPause();
   };
 
   return (
@@ -291,7 +322,7 @@ export const DebateTimer = ({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
-                onClick={handlePauseClick}
+                onClick={onPause}
                 disabled={!effectiveStartTime || effectivePaused}
               >
                 <Pause className="h-4 w-4" />
