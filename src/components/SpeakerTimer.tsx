@@ -88,8 +88,27 @@ export const SpeakerTimer = ({
       )
       .subscribe();
 
+    // Also subscribe to queue changes to detect when it becomes empty
+    const queueChannel = supabase
+      .channel(`speaker-timer-queue-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "queue_entries",
+          filter: `event_id=eq.${eventId}`,
+        },
+        () => {
+          console.log("SpeakerTimer: Queue entry deleted, refetching");
+          fetchTimerState();
+        }
+      )
+      .subscribe();
+
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(queueChannel);
     };
   }, [eventId]);
 

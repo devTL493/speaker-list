@@ -148,6 +148,15 @@ export const DebateTimer = ({
     return () => clearInterval(interval);
   }, [effectiveStartTime, totalMinutes, effectivePaused, effectiveAccumulatedPause]);
 
+  // Debug: Log when props change
+  useEffect(() => {
+    console.log("DebateTimer: Props received from parent:", {
+      actualDebateStartTime,
+      debatePaused,
+      accumulatedPause
+    });
+  }, [actualDebateStartTime, debatePaused, accumulatedPause]);
+
   const minutes = Math.floor(Math.abs(remainingSeconds) / 60);
   const seconds = Math.abs(remainingSeconds) % 60;
   const isWarning =

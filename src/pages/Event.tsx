@@ -63,7 +63,7 @@ export default function Event() {
   const fetchEvent = async () => {
     if (!eventId) return;
 
-    const { data, error } = await supabase.from("events_public").select("*").eq("id", eventId).single();
+    const { data, error } = await supabase.from("events").select("*").eq("id", eventId).single();
 
     if (error) {
       toast({
@@ -549,6 +549,25 @@ export default function Event() {
               speakerTimeLimit={event.speaker_time_seconds}
               warningThresholdSeconds={event.warning_threshold_seconds || 30}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Debug Panel - Remove after testing */}
+      {participant?.role === 'host' && event.timer_enabled && (
+        <div className="bg-muted/30 border-b">
+          <div className="max-w-6xl mx-auto px-6 py-2">
+            <Card className="bg-card/50">
+              <CardHeader className="py-2">
+                <CardTitle className="text-xs font-mono">Debug: Timer State</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs font-mono space-y-1 py-2">
+                <div>DB: actual_start = {event.actual_debate_start_time || 'null'}</div>
+                <div>DB: paused = {String(event.debate_paused)}</div>
+                <div>DB: accumulated = {event.debate_accumulated_pause}s</div>
+                <div>DB: pause_time = {event.debate_pause_time || 'null'}</div>
+              </CardContent>
+            </Card>
           </div>
         </div>
       )}
