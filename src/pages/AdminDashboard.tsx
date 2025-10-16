@@ -38,6 +38,7 @@ export default function AdminDashboard() {
       return;
     }
 
+    // Quick check for UX - actual security enforced by RLS policies
     const { data: roleData } = await supabase
       .from("user_roles")
       .select("role")
@@ -88,11 +89,21 @@ export default function AdminDashboard() {
       .eq("id", deleteEventId);
 
     if (error) {
-      toast({
-        title: "Fehler",
-        description: "Event konnte nicht gelöscht werden",
-        variant: "destructive",
-      });
+      // Handle RLS policy violations specifically
+      if (error.code === 'PGRST301' || error.message.includes('policy')) {
+        toast({
+          title: "Zugriff verweigert",
+          description: "Admin-Rechte erforderlich",
+          variant: "destructive",
+        });
+        navigate("/admin");
+      } else {
+        toast({
+          title: "Fehler",
+          description: "Event konnte nicht gelöscht werden",
+          variant: "destructive",
+        });
+      }
     } else {
       toast({
         title: "Erfolgreich",

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +14,23 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { RotateCcw, Timer } from "lucide-react";
+
+const timerConfigSchema = z.object({
+  totalDebateTime: z.number()
+    .int("Muss eine ganze Zahl sein")
+    .min(1, "Muss mindestens 1 Minute sein")
+    .max(480, "Kann nicht mehr als 8 Stunden sein"),
+  speakerTime: z.number()
+    .int("Muss eine ganze Zahl sein")
+    .min(30, "Muss mindestens 30 Sekunden sein")
+    .max(1800, "Kann nicht mehr als 30 Minuten sein"),
+  warningThreshold: z.number()
+    .int("Muss eine ganze Zahl sein")
+    .min(5, "Muss mindestens 5 Sekunden sein")
+}).refine(data => data.warningThreshold < data.speakerTime, {
+  message: "Warnschwelle muss kleiner als Redezeit sein",
+  path: ["warningThreshold"]
+});
 
 interface TimerConfigurationProps {
   eventId: string;
@@ -51,10 +69,17 @@ export const TimerConfiguration = ({
 
   const handleSaveConfig = async () => {
     try {
+      // Validate inputs
+      const validated = timerConfigSchema.parse({
+        totalDebateTime: totalMinutes,
+        speakerTime: speakerSeconds,
+        warningThreshold: warningThreshold,
+      });
+
       const updateData: any = {
-        total_debate_time_minutes: totalMinutes,
-        speaker_time_seconds: speakerSeconds,
-        warning_threshold_seconds: warningThreshold,
+        total_debate_time_minutes: validated.totalDebateTime,
+        speaker_time_seconds: validated.speakerTime,
+        warning_threshold_seconds: validated.warningThreshold,
         timer_enabled: timerEnabled,
       };
       
@@ -76,12 +101,20 @@ export const TimerConfiguration = ({
       });
       onConfigUpdate();
     } catch (error) {
-      console.error("Error saving timer config:", error);
-      toast({
-        title: "Fehler",
-        description: "Timer-Einstellungen konnten nicht gespeichert werden",
-        variant: "destructive",
-      });
+      if (error instanceof z.ZodError) {
+        toast({
+          title: "Validierungsfehler",
+          description: error.errors[0].message,
+          variant: "destructive",
+        });
+      } else {
+        console.error("Error saving timer config:", error);
+        toast({
+          title: "Fehler",
+          description: "Timer-Einstellungen konnten nicht gespeichert werden",
+          variant: "destructive",
+        });
+      }
     }
   };
 
@@ -324,8 +357,9 @@ export const TimerConfiguration = ({
             id="total-time"
             type="number"
             min="1"
+            max="480"
             value={totalMinutes}
-            onChange={(e) => setTotalMinutes(parseInt(e.target.value) || 0)}
+            onChange={(e) => setTotalMinutes(Math.max(1, parseInt(e.target.value) || 1))}
           />
         </div>
 
@@ -334,9 +368,10 @@ export const TimerConfiguration = ({
           <Input
             id="speaker-time"
             type="number"
-            min="10"
+            min="30"
+            max="1800"
             value={speakerSeconds}
-            onChange={(e) => setSpeakerSeconds(parseInt(e.target.value) || 0)}
+            onChange={(e) => setSpeakerSeconds(Math.max(30, parseInt(e.target.value) || 30))}
           />
         </div>
 
@@ -348,9 +383,10 @@ export const TimerConfiguration = ({
             id="warning-threshold"
             type="number"
             min="5"
+            max={speakerSeconds - 1}
             value={warningThreshold}
             onChange={(e) =>
-              setWarningThreshold(parseInt(e.target.value) || 0)
+              setWarningThreshold(Math.max(5, parseInt(e.target.value) || 5))
             }
           />
         </div>
