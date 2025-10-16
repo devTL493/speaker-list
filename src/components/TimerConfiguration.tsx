@@ -69,6 +69,8 @@ export const TimerConfiguration = ({
 
   const handleSaveConfig = async () => {
     try {
+      console.log("TimerConfiguration: Saving config...", { totalMinutes, speakerSeconds, warningThreshold, timerEnabled });
+      
       // Validate inputs
       const validated = timerConfigSchema.parse({
         totalDebateTime: totalMinutes,
@@ -76,17 +78,34 @@ export const TimerConfiguration = ({
         warningThreshold: warningThreshold,
       });
 
-      // Get session token from localStorage
-      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      // Get session token from localStorage - try multiple sources
+      let sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      
       if (!sessionToken) {
+        // Try to get from participant storage
+        const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+        if (storedParticipant) {
+          const parsed = JSON.parse(storedParticipant);
+          if (parsed.role === 'host' && parsed.session_token) {
+            sessionToken = parsed.session_token;
+            localStorage.setItem(`host_session_${eventId}`, sessionToken);
+            console.log("TimerConfiguration: Restored session token from participant storage");
+          }
+        }
+      }
+      
+      if (!sessionToken) {
+        console.error("TimerConfiguration: No session token found");
         toast({
           title: "Authentifizierung erforderlich",
-          description: "Bitte als Host anmelden",
+          description: "Bitte melden Sie sich erneut als Host an",
           variant: "destructive",
         });
         return;
       }
 
+      console.log("TimerConfiguration: Calling update_event_timer_config RPC");
+      
       // Call secure RPC function
       const { error } = await supabase.rpc('update_event_timer_config', {
         p_event_id: eventId,
@@ -97,8 +116,13 @@ export const TimerConfiguration = ({
         p_warning_threshold_seconds: validated.warningThreshold,
       });
 
-      if (error) throw error;
+      if (error) {
+        console.error("TimerConfiguration: RPC error:", error);
+        throw error;
+      }
 
+      console.log("TimerConfiguration: Config saved successfully");
+      
       toast({
         title: "Timer konfiguriert",
         description: "Timer-Einstellungen wurden gespeichert",
@@ -106,16 +130,17 @@ export const TimerConfiguration = ({
       onConfigUpdate();
     } catch (error) {
       if (error instanceof z.ZodError) {
+        console.error("TimerConfiguration: Validation error:", error);
         toast({
           title: "Validierungsfehler",
           description: error.errors[0].message,
           variant: "destructive",
         });
       } else {
-        console.error("Error saving timer config:", error);
+        console.error("TimerConfiguration: Error saving config:", error);
         toast({
           title: "Fehler",
-          description: "Timer-Einstellungen konnten nicht gespeichert werden",
+          description: error instanceof Error ? error.message : "Timer-Einstellungen konnten nicht gespeichert werden",
           variant: "destructive",
         });
       }
