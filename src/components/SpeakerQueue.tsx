@@ -440,19 +440,14 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       if (error) throw error;
 
-      // Set actual_debate_start_time if this is the first speaker
-      const { data: eventData } = await supabase
+      // Atomically set actual_debate_start_time only if it's NULL (prevents race conditions)
+      await supabase
         .from("events")
-        .select("actual_debate_start_time")
+        .update({ actual_debate_start_time: new Date().toISOString() })
         .eq("id", eventId)
-        .single();
-
-      if (eventData && !eventData.actual_debate_start_time) {
-        await supabase
-          .from("events")
-          .update({ actual_debate_start_time: new Date().toISOString() })
-          .eq("id", eventId);
-      }
+        .is("actual_debate_start_time", null);
+      
+      console.log("First speaker started, actual_debate_start_time should now be set");
 
       // Create timer record if timer is enabled
       if (timerConfig.timer_enabled) {
@@ -524,6 +519,17 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       if (deleteError) throw deleteError;
       
       await supabase.rpc("reorder_queue", { p_event_id: eventId });
+
+      // Wait for database operations to complete
+      await new Promise(resolve => setTimeout(resolve, 100));
+      
+      // Broadcast that lobby needs refresh
+      const channel = supabase.channel(`lobby-refresh-${eventId}`);
+      await channel.send({
+        type: 'broadcast',
+        event: 'lobby-refresh',
+        payload: { participant_id: participantId }
+      });
 
       toast({
         title: "Als gesprochen markiert",

@@ -154,12 +154,42 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           // Immediate fetch
           await fetchData();
           // Delayed refetch to catch any race conditions with database operations
-          setTimeout(() => fetchData(), 500);
+          setTimeout(() => fetchData(), 800);
         }
       )
       .subscribe((status) => {
         console.log("Host: Queue channel status:", status);
       });
+
+    // Subscribe to speaker archive changes
+    const archiveChannel = supabase
+      .channel(`archive-host-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "speaker_archive",
+          filter: `event_id=eq.${eventId}`,
+        },
+        async (payload) => {
+          console.log("Host: Archive change detected:", payload);
+          // Immediate fetch
+          await fetchData();
+          // Longer delay for final refetch to ensure all DB operations complete
+          setTimeout(() => fetchData(), 1000);
+        }
+      )
+      .subscribe();
+
+    // Subscribe to lobby refresh broadcasts
+    const lobbyChannel = supabase
+      .channel(`lobby-refresh-${eventId}`)
+      .on("broadcast", { event: "lobby-refresh" }, async (payload) => {
+        console.log("Host: Lobby refresh requested:", payload);
+        await fetchData();
+      })
+      .subscribe();
 
     const requestsChannel = supabase
       .channel(`requests-host-${eventId}`)
@@ -183,6 +213,8 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
     return () => {
       supabase.removeChannel(participantsChannel);
       supabase.removeChannel(queueChannel);
+      supabase.removeChannel(archiveChannel);
+      supabase.removeChannel(lobbyChannel);
       supabase.removeChannel(requestsChannel);
     };
   }, [eventId]);

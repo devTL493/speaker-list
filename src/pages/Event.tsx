@@ -80,6 +80,32 @@ export default function Event() {
   useEffect(() => {
     if (!eventId) return;
 
+    // Subscribe to events table for real-time updates (debate timer start)
+    const eventsChannel = supabase
+      .channel(`events-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "events",
+          filter: `id=eq.${eventId}`,
+        },
+        (payload) => {
+          console.log("Event updated:", payload);
+          fetchEvent();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      supabase.removeChannel(eventsChannel);
+    };
+  }, [eventId]);
+
+  useEffect(() => {
+    if (!eventId) return;
+
     // Check for stored participant ID
     const storedParticipantData = localStorage.getItem(`participant_${eventId}`);
     
