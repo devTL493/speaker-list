@@ -20,35 +20,34 @@ export const SpeakerTimer = ({
   useEffect(() => {
     // Fetch current timer state
     const fetchTimerState = async () => {
-      // First check if there's anyone in the queue
-      const { data: queueData } = await supabase
-        .from("queue_entries")
-        .select("id")
-        .eq("event_id", eventId)
-        .maybeSingle();
-      
-      if (!queueData) {
-        console.log("SpeakerTimer: Queue is empty, deactivating timer");
-        setIsActive(false);
-        setElapsedSeconds(0);
-        return;
-      }
-      
-      // Then fetch active timer
-      const { data: timerData } = await supabase
+      const { data: timerData, error } = await supabase
         .from("speaker_timers")
         .select("*")
         .eq("event_id", eventId)
         .eq("is_active", true)
+        .order("started_at", { ascending: false })
+        .limit(1)
         .maybeSingle();
+
+      if (error) {
+        console.error("SpeakerTimer: Failed to fetch timer state", error);
+        setIsActive(false);
+        setElapsedSeconds(0);
+        return;
+      }
 
       console.log("SpeakerTimer: Fetched timer state:", timerData);
 
       if (timerData) {
         setIsActive(true);
-        const elapsed =
-          timerData.elapsed_seconds +
-          Math.floor((Date.now() - new Date(timerData.started_at).getTime()) / 1000);
+        const baseElapsed = timerData.elapsed_seconds ?? 0;
+        const startedAt = timerData.started_at
+          ? new Date(timerData.started_at).getTime()
+          : null;
+        const elapsedSinceStart = startedAt
+          ? Math.floor((Date.now() - startedAt) / 1000)
+          : 0;
+        const elapsed = baseElapsed + elapsedSinceStart;
         setElapsedSeconds(elapsed);
       } else {
         console.log("SpeakerTimer: No active timer found");
@@ -61,7 +60,7 @@ export const SpeakerTimer = ({
 
     // Subscribe to timer changes
     const channel = supabase
-      .channel("speaker-timer-changes")
+      .channel(`speaker-timer-${eventId}`)
       .on(
         "postgres_changes",
         {
