@@ -242,6 +242,8 @@ export default function Event() {
 
       setParticipant(participantData);
       setShowJoinDialog(false);
+      
+      // Store participant data
       localStorage.setItem(
         `participant_${eventId}`, 
         JSON.stringify({ 
@@ -250,6 +252,11 @@ export default function Event() {
           session_token: sessionToken
         })
       );
+      
+      // If joining as host, store host session separately for admin operations
+      if (joinForm.role === "host") {
+        localStorage.setItem(`host_session_${eventId}`, sessionToken);
+      }
       
       toast({
         title: "Erfolg",

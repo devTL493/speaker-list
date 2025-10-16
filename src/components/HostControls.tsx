@@ -154,7 +154,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           // Immediate fetch
           await fetchData();
           // Delayed refetch to catch any race conditions with database operations
-          setTimeout(() => fetchData(), 800);
+          setTimeout(() => fetchData(), 300);
         }
       )
       .subscribe((status) => {
@@ -176,19 +176,10 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           console.log("Host: Archive change detected:", payload);
           // Immediate fetch
           await fetchData();
-          // Longer delay for final refetch to ensure all DB operations complete
-          setTimeout(() => fetchData(), 1000);
+          // Delayed refetch to ensure all DB operations complete
+          setTimeout(() => fetchData(), 500);
         }
       )
-      .subscribe();
-
-    // Subscribe to lobby refresh broadcasts
-    const lobbyChannel = supabase
-      .channel(`lobby-refresh-${eventId}`)
-      .on("broadcast", { event: "lobby-refresh" }, async (payload) => {
-        console.log("Host: Lobby refresh requested:", payload);
-        await fetchData();
-      })
       .subscribe();
 
     const requestsChannel = supabase
@@ -214,7 +205,6 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
       supabase.removeChannel(participantsChannel);
       supabase.removeChannel(queueChannel);
       supabase.removeChannel(archiveChannel);
-      supabase.removeChannel(lobbyChannel);
       supabase.removeChannel(requestsChannel);
     };
   }, [eventId]);

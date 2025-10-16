@@ -506,9 +506,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       if (archiveError) throw archiveError;
 
-      // Remove from queue using secure function
-      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
-      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+      // Remove from queue using secure function (requires host session token)
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
 
       const { error: deleteError } = await supabase.rpc("delete_queue_entry", {
         p_entry_id: entryId,
@@ -519,17 +518,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       if (deleteError) throw deleteError;
       
       await supabase.rpc("reorder_queue", { p_event_id: eventId });
-
-      // Wait for database operations to complete
-      await new Promise(resolve => setTimeout(resolve, 100));
-      
-      // Broadcast that lobby needs refresh
-      const channel = supabase.channel(`lobby-refresh-${eventId}`);
-      await channel.send({
-        type: 'broadcast',
-        event: 'lobby-refresh',
-        payload: { participant_id: participantId }
-      });
 
       toast({
         title: "Als gesprochen markiert",
@@ -553,8 +541,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     setLoadingButtons(prev => ({ ...prev, [`remove-${entryId}`]: true }));
     
     try {
-      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
-      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
 
       const { error } = await supabase.rpc("delete_queue_entry", {
         p_entry_id: entryId,
