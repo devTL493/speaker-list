@@ -138,25 +138,26 @@ export default function Event() {
   }, [event?.actual_debate_start_time]);
   const handleStartDebate = async () => {
     try {
-      console.log("Event.tsx: handleStartDebate called");
-      const {
-        data: currentEvent
-      } = await supabase.from("events").select("debate_started_at, actual_debate_start_time").eq("id", eventId).single();
-      console.log("Event.tsx: Current event state:", currentEvent);
-      const updateData: any = {
-        actual_debate_start_time: new Date().toISOString()
-      };
-
-      // Also set debate_started_at if it's not set
-      if (!currentEvent?.debate_started_at) {
-        updateData.debate_started_at = new Date().toISOString();
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
       }
-      console.log("Event.tsx: Updating with:", updateData);
-      const {
-        error
-      } = await supabase.from("events").update(updateData).eq("id", eventId);
+
+      const now = new Date().toISOString();
+      const { error } = await supabase.rpc('update_debate_timer_state', {
+        p_event_id: eventId!,
+        p_session_token: sessionToken,
+        p_debate_started_at: now,
+        p_actual_debate_start_time: now,
+        p_debate_paused: false,
+      });
+
       if (error) throw error;
-      console.log("Event.tsx: Update successful, fetching latest event data");
 
       // Force immediate refetch to update UI
       await fetchEvent();
@@ -175,13 +176,26 @@ export default function Event() {
   };
   const handlePauseDebate = async () => {
     try {
-      const {
-        error
-      } = await supabase.from("events").update({
-        debate_paused: true,
-        debate_pause_time: new Date().toISOString()
-      }).eq("id", eventId);
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const { error } = await supabase.rpc('update_debate_timer_state', {
+        p_event_id: eventId!,
+        p_session_token: sessionToken,
+        p_debate_paused: true,
+        p_debate_pause_time: now,
+      });
+
       if (error) throw error;
+
       toast({
         title: "Debate pausiert",
         description: "Der Timer wurde angehalten"
@@ -196,21 +210,37 @@ export default function Event() {
   };
   const handleResumeDebate = async () => {
     try {
-      const {
-        data: currentEvent
-      } = await supabase.from("events").select("debate_pause_time, debate_accumulated_pause").eq("id", eventId).single();
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const { data: currentEvent } = await supabase
+        .from("events")
+        .select("debate_pause_time, debate_accumulated_pause")
+        .eq("id", eventId!)
+        .single();
+
       if (currentEvent?.debate_pause_time) {
         const pauseDuration = Math.floor((Date.now() - new Date(currentEvent.debate_pause_time).getTime()) / 1000);
         const newAccumulatedPause = (currentEvent.debate_accumulated_pause || 0) + pauseDuration;
-        const {
-          error
-        } = await supabase.from("events").update({
-          debate_paused: false,
-          debate_pause_time: null,
-          debate_accumulated_pause: newAccumulatedPause
-        }).eq("id", eventId);
+
+        const { error } = await supabase.rpc('update_debate_timer_state', {
+          p_event_id: eventId!,
+          p_session_token: sessionToken,
+          p_debate_paused: false,
+          p_debate_pause_time: null,
+          p_debate_accumulated_pause: newAccumulatedPause,
+        });
+
         if (error) throw error;
       }
+
       toast({
         title: "Debate fortgesetzt",
         description: "Der Timer läuft wieder"
