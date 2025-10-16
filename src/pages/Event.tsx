@@ -506,9 +506,7 @@ export default function Event() {
       <Navigation />
 
       {/* Timer Display Area - Always visible when configured */}
-      {(event.timer_enabled === true || 
-        (event.total_debate_time_minutes !== null && event.total_debate_time_minutes > 0) || 
-        (event.speaker_time_seconds !== null && event.speaker_time_seconds > 0)) && (
+      {(event.total_debate_time_minutes || event.speaker_time_seconds) && (
         <div className="bg-card border-b">
           <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-12">
             {event.total_debate_time_minutes && (
