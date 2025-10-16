@@ -544,11 +544,6 @@ export default function Event() {
               onPause={handlePauseDebate}
               onResume={handleResumeDebate}
             />
-            <SpeakerTimer
-              eventId={eventId!}
-              speakerTimeLimit={event.speaker_time_seconds}
-              warningThresholdSeconds={event.warning_threshold_seconds || 30}
-            />
           </div>
         </div>
       )}

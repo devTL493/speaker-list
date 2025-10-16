@@ -502,7 +502,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             is_active: true,
           });
 
-        if (timerError) console.error("Error creating timer:", timerError);
+        if (timerError) {
+          console.error("Error creating timer:", timerError);
+        } else {
+          console.log("Speaker timer created successfully");
+          // Small delay to ensure DB transaction completes before UI updates
+          await new Promise(resolve => setTimeout(resolve, 100));
+        }
       }
 
       toast({
