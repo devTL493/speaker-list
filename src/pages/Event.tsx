@@ -529,7 +529,7 @@ export default function Event() {
       {/* Timer Display Area */}
       {event.timer_enabled && (
         <div className="bg-card border-b">
-          <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-8">
+          <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-12">
             <DebateTimer
               totalMinutes={event.total_debate_time_minutes || 60}
               warningThresholdSeconds={event.warning_threshold_seconds || 30}
@@ -543,6 +543,12 @@ export default function Event() {
               onStart={handleStartDebate}
               onPause={handlePauseDebate}
               onResume={handleResumeDebate}
+            />
+            <div className="h-12 w-px bg-border" />
+            <SpeakerTimer
+              eventId={eventId!}
+              speakerTimeLimit={event.speaker_time_seconds}
+              warningThresholdSeconds={event.warning_threshold_seconds || 30}
             />
           </div>
         </div>

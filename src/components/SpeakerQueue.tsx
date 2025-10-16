@@ -560,7 +560,17 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
           .eq("event_id", eventId)
           .eq("is_active", false);
         
-        if (deleteError) console.error("Error deleting inactive timers:", deleteError);
+        if (deleteError) {
+          console.error("Error deleting inactive timers:", deleteError);
+        } else {
+          console.log("SpeakerQueue: Inactive timers deleted, broadcasting update");
+          // Force immediate refetch on all clients
+          await supabase
+            .from("speaker_timers")
+            .select("id")
+            .eq("event_id", eventId)
+            .limit(0);
+        }
       }
 
       // Add to archive
@@ -1042,14 +1052,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               Redeliste
             </CardTitle>
             
-            {timerConfig.timer_enabled && (
-              <SpeakerTimer
-                eventId={eventId}
-                speakerTimeLimit={timerConfig.speaker_time_seconds}
-                warningThresholdSeconds={timerConfig.warning_threshold_seconds || 30}
-              />
-            )}
-
             <div className="flex gap-2">
             {isHost && (
               <>

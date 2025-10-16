@@ -63,7 +63,7 @@ export const SpeakerTimer = ({
         const elapsed = baseElapsed + elapsedSinceStart;
         setElapsedSeconds(elapsed);
       } else {
-        console.log("SpeakerTimer: No active timer found");
+        console.log("SpeakerTimer: No active timer found - STOPPING TIMER");
         setIsActive(false);
         setElapsedSeconds(0);
       }
@@ -82,7 +82,11 @@ export const SpeakerTimer = ({
           table: "speaker_timers",
           filter: `event_id=eq.${eventId}`,
         },
-        () => {
+        (payload) => {
+          console.log("SpeakerTimer: Database change detected:", payload.eventType);
+          if (payload.eventType === 'DELETE' || payload.eventType === 'UPDATE') {
+            console.log("SpeakerTimer: Timer deleted/updated, refetching state");
+          }
           fetchTimerState();
         }
       )
@@ -113,14 +117,36 @@ export const SpeakerTimer = ({
   }, [eventId]);
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive) {
+      console.log("SpeakerTimer: Interval cleared, timer not active");
+      return;
+    }
 
     const interval = setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, [isActive]);
+    // Safety check every 5 seconds to ensure we're still in sync with DB
+    const safetyCheck = setInterval(async () => {
+      const { data } = await supabase
+        .from("speaker_timers")
+        .select("id")
+        .eq("event_id", eventId)
+        .eq("is_active", true)
+        .maybeSingle();
+      
+      if (!data) {
+        console.log("SpeakerTimer: Safety check - no active timer, forcing stop");
+        setIsActive(false);
+        setElapsedSeconds(0);
+      }
+    }, 5000);
+
+    return () => {
+      clearInterval(interval);
+      clearInterval(safetyCheck);
+    };
+  }, [isActive, eventId]);
 
   // Show configuration error if speaker time limit is not set
   if (!speakerTimeLimit) {
