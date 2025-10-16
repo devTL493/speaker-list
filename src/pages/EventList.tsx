@@ -324,6 +324,18 @@ export default function EventList() {
             </div>
           </CardContent>
         </Card>
+
+        {/* Admin Access Footer */}
+        <div className="mt-6 pt-6 border-t text-center">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate('/admin')}
+            className="text-muted-foreground hover:text-foreground"
+          >
+            Admin-Bereich
+          </Button>
+        </div>
       </div>
     </div>
   );
