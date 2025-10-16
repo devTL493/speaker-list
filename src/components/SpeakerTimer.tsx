@@ -90,8 +90,6 @@ export const SpeakerTimer = ({
     return () => clearInterval(interval);
   }, [isActive]);
 
-  if (!isActive) return null;
-
   // Show configuration error if speaker time limit is not set
   if (!speakerTimeLimit) {
     return (
@@ -111,20 +109,22 @@ export const SpeakerTimer = ({
 
   // Calculate remaining time (countdown from limit)
   const remainingSeconds = speakerTimeLimit - elapsedSeconds;
-  const minutes = Math.floor(Math.abs(remainingSeconds) / 60);
-  const seconds = Math.abs(remainingSeconds) % 60;
+  const displaySeconds = isActive ? remainingSeconds : speakerTimeLimit;
+  const minutes = Math.floor(Math.abs(displaySeconds) / 60);
+  const seconds = Math.abs(displaySeconds) % 60;
 
   const isWarning =
-    remainingSeconds <= warningThresholdSeconds &&
-    remainingSeconds > 0;
-  const isOvertime = remainingSeconds < 0;
+    isActive &&
+    displaySeconds <= warningThresholdSeconds &&
+    displaySeconds > 0;
+  const isOvertime = isActive && displaySeconds < 0;
 
   return (
     <div className="flex items-center gap-2">
       <Timer className="h-5 w-5" />
       <div className="flex flex-col items-center">
         <span className="text-xs text-muted-foreground">
-          Redezeit
+          {isActive ? "Redezeit" : "Wartet auf aktiven Redner"}
         </span>
         <span
           className={cn(

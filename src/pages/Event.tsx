@@ -537,6 +537,7 @@ export default function Event() {
               actualDebateStartTime={event.actual_debate_start_time}
               debatePaused={event.debate_paused}
               accumulatedPause={event.debate_accumulated_pause || 0}
+              debatePauseTime={event.debate_pause_time}
               eventId={eventId!}
               isHost={participant?.role === "host"}
               onStart={handleStartDebate}

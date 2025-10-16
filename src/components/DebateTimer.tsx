@@ -12,6 +12,7 @@ interface DebateTimerProps {
   actualDebateStartTime: string | null;
   debatePaused: boolean;
   accumulatedPause: number;
+  debatePauseTime: string | null;
   eventId: string;
   isHost: boolean;
   onStart: () => void;
@@ -32,6 +33,7 @@ export const DebateTimer = ({
   actualDebateStartTime,
   debatePaused,
   accumulatedPause,
+  debatePauseTime,
   eventId,
   isHost,
   onStart,
@@ -119,33 +121,70 @@ export const DebateTimer = ({
     };
   }, [eventId]);
 
-  // Track if any speaker is currently active
+  // Ensure local timer state stays in sync with incoming props (e.g. on initial render)
   useEffect(() => {
-    const fetchSpeakerStatus = async () => {
-      const { data } = await supabase
-        .from("speaker_timers")
-        .select("is_active")
-        .eq("event_id", eventId)
-        .eq("is_active", true)
+    setTimerState({
+      actualDebateStartTime,
+      debatePaused,
+      accumulatedPause: accumulatedPause ?? 0,
+      debatePauseTime: debatePauseTime ?? null,
+    });
+  }, [actualDebateStartTime, debatePaused, accumulatedPause, debatePauseTime]);
+
+  // Load debate timer state directly from Supabase to avoid stale props and subscribe for updates
+  useEffect(() => {
+    const fetchTimerState = async () => {
+      const { data, error } = await supabase
+        .from("events_public")
+        .select(
+          "actual_debate_start_time, debate_paused, debate_accumulated_pause, debate_pause_time"
+        )
+        .eq("id", eventId)
         .maybeSingle();
-      
-      setAnySpeakerActive(!!data);
+
+      if (error) {
+        console.error("DebateTimer: Failed to fetch timer state", error);
+        return;
+      }
+
+      if (data) {
+        setTimerState({
+          actualDebateStartTime: data.actual_debate_start_time,
+          debatePaused: data.debate_paused,
+          accumulatedPause: data.debate_accumulated_pause || 0,
+          debatePauseTime: data.debate_pause_time ?? null,
+        });
+      }
     };
 
-    fetchSpeakerStatus();
+    fetchTimerState();
 
     const channel = supabase
-      .channel(`debate-timer-speaker-check-${eventId}`)
+      .channel(`debate-timer-${eventId}`)
       .on(
         "postgres_changes",
         {
-          event: "*",
+          event: "UPDATE",
           schema: "public",
-          table: "speaker_timers",
-          filter: `event_id=eq.${eventId}`,
+          table: "events",
+          filter: `id=eq.${eventId}`,
         },
-        () => {
-          fetchSpeakerStatus();
+        (payload) => {
+          const newState = payload.new as {
+            actual_debate_start_time?: string | null;
+            debate_paused?: boolean | null;
+            debate_accumulated_pause?: number | null;
+            debate_pause_time?: string | null;
+          };
+
+          setTimerState((current) => ({
+            actualDebateStartTime:
+              newState.actual_debate_start_time ?? current.actualDebateStartTime,
+            debatePaused: newState.debate_paused ?? current.debatePaused,
+            accumulatedPause:
+              newState.debate_accumulated_pause ?? current.accumulatedPause,
+            debatePauseTime: newState.debate_pause_time ?? current.debatePauseTime,
+          }));
         }
       )
       .subscribe();
