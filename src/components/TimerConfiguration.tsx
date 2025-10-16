@@ -127,7 +127,15 @@ export const TimerConfiguration = ({
         title: "Timer konfiguriert",
         description: "Timer-Einstellungen wurden gespeichert",
       });
+      
+      // Force parent to refetch event data to update visibility
       onConfigUpdate();
+      
+      // Also trigger a manual refetch to ensure state is fresh
+      setTimeout(() => {
+        console.log("TimerConfiguration: Triggering delayed refetch for state sync");
+        onConfigUpdate();
+      }, 100);
     } catch (error) {
       if (error instanceof z.ZodError) {
         console.error("TimerConfiguration: Validation error:", error);

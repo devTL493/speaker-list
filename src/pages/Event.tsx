@@ -62,11 +62,16 @@ export default function Event() {
   });
   const fetchEvent = async () => {
     if (!eventId) return;
+    
+    console.log("Event.tsx: Fetching event data...");
+    
     const {
       data,
       error
     } = await supabase.from("events").select("*").eq("id", eventId).single();
+    
     if (error) {
+      console.error("Event.tsx: Error fetching event:", error);
       toast({
         title: "Fehler",
         description: "Veranstaltung nicht gefunden",
@@ -74,6 +79,8 @@ export default function Event() {
       });
       return;
     }
+    
+    console.log("Event.tsx: Event data fetched:", data);
     setEvent(data as any);
   };
   useEffect(() => {
@@ -136,6 +143,20 @@ export default function Event() {
     console.log("Event.tsx: event.actual_debate_start_time changed to:", event?.actual_debate_start_time);
     console.log("Event.tsx: Full event state:", event);
   }, [event?.actual_debate_start_time]);
+
+  // Debug timer visibility condition
+  useEffect(() => {
+    if (event) {
+      console.log("Event.tsx: Timer visibility check:", {
+        timer_enabled: event.timer_enabled,
+        total_debate_time_minutes: event.total_debate_time_minutes,
+        speaker_time_seconds: event.speaker_time_seconds,
+        shouldShow: event.timer_enabled === true || 
+          (event.total_debate_time_minutes !== null && event.total_debate_time_minutes > 0) || 
+          (event.speaker_time_seconds !== null && event.speaker_time_seconds > 0)
+      });
+    }
+  }, [event]);
   const handleStartDebate = async () => {
     try {
       const sessionToken = localStorage.getItem(`host_session_${eventId}`);
@@ -485,7 +506,9 @@ export default function Event() {
       <Navigation />
 
       {/* Timer Display Area - Always visible when configured */}
-      {(event.timer_enabled || event.total_debate_time_minutes || event.speaker_time_seconds) && (
+      {(event.timer_enabled === true || 
+        (event.total_debate_time_minutes !== null && event.total_debate_time_minutes > 0) || 
+        (event.speaker_time_seconds !== null && event.speaker_time_seconds > 0)) && (
         <div className="bg-card border-b">
           <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-12">
             {event.total_debate_time_minutes && (
