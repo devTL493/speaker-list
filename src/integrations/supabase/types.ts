@@ -508,6 +508,10 @@ export type Database = {
         }
         Returns: string
       }
+      delete_event_secure: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
       delete_participant: {
         Args: {
           p_event_id: string

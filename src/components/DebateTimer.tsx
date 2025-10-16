@@ -67,13 +67,17 @@ export const DebateTimer = ({
   useEffect(() => {
     // If debate hasn't actually started yet (no speaker has begun), show full time
     if (!actualDebateStartTime) {
-      console.log("DebateTimer: Waiting for first speaker, actualDebateStartTime is null");
+      console.log("DebateTimer: actualDebateStartTime is null, showing full time");
+      console.log("DebateTimer: Props:", { totalMinutes, actualDebateStartTime, debatePaused, debateStartedAt });
       setRemainingSeconds(totalMinutes * 60);
       return;
     }
 
+    console.log("DebateTimer: Timer running with actualDebateStartTime:", actualDebateStartTime);
+
     // If paused, don't update timer
     if (debatePaused) {
+      console.log("DebateTimer: Timer paused");
       return;
     }
 

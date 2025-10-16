@@ -92,11 +92,15 @@ export default function Event() {
           filter: `id=eq.${eventId}`,
         },
         (payload) => {
-          console.log("Event updated:", payload);
+          console.log("Event.tsx: Event updated via realtime:", payload);
+          console.log("Event.tsx: actual_debate_start_time changed to:", payload.new?.actual_debate_start_time);
+          console.log("Event.tsx: debate_started_at:", payload.new?.debate_started_at);
           fetchEvent();
         }
       )
-      .subscribe();
+      .subscribe((status) => {
+        console.log("Event.tsx: Events channel status:", status);
+      });
 
     return () => {
       supabase.removeChannel(eventsChannel);

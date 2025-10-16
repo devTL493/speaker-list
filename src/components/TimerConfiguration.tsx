@@ -12,7 +12,8 @@ import {
 } from "@/components/ui/card";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
-import { Play, RotateCcw, Timer, Pause } from "lucide-react";
+import { Play, RotateCcw, Timer, Pause, Trash2 } from "lucide-react";
+import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
 
 interface TimerConfigurationProps {
   eventId: string;
@@ -187,6 +188,31 @@ export const TimerConfiguration = ({
     }
   };
 
+  const handleManualStartDebateTimer = async () => {
+    try {
+      const { error } = await supabase
+        .from("events")
+        .update({
+          actual_debate_start_time: new Date().toISOString(),
+        })
+        .eq("id", eventId);
+
+      if (error) throw error;
+
+      toast({
+        title: "Debate-Timer gestartet",
+        description: "Der Timer läuft jetzt",
+      });
+      onConfigUpdate();
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message,
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleResetTimers = async () => {
     try {
       // Delete all active speaker timers
@@ -221,6 +247,45 @@ export const TimerConfiguration = ({
       toast({
         title: "Fehler",
         description: "Timer konnten nicht zurückgesetzt werden",
+        variant: "destructive",
+      });
+    }
+  };
+
+  const handleDeleteEvent = async () => {
+    try {
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Fehler",
+          description: "Host-Authentifizierung erforderlich",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const { error } = await supabase.rpc("delete_event_secure", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
+
+      if (error) throw error;
+
+      // Clear localStorage
+      localStorage.removeItem(`participant_${eventId}`);
+      localStorage.removeItem(`host_session_${eventId}`);
+
+      toast({
+        title: "Veranstaltung gelöscht",
+        description: "Die Veranstaltung wurde erfolgreich gelöscht",
+      });
+
+      // Navigate to event list
+      window.location.href = "/events";
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message,
         variant: "destructive",
       });
     }
@@ -298,6 +363,15 @@ export const TimerConfiguration = ({
               <Play className="h-4 w-4 mr-2" />
               Debate starten
             </Button>
+          ) : currentConfig.debate_started_at && !currentConfig.actual_debate_start_time ? (
+            <Button
+              onClick={handleManualStartDebateTimer}
+              variant="secondary"
+              className="flex-1"
+            >
+              <Timer className="h-4 w-4 mr-2" />
+              Debate-Timer manuell starten
+            </Button>
           ) : (
             <>
               {currentConfig.debate_paused ? (
@@ -329,6 +403,35 @@ export const TimerConfiguration = ({
             <RotateCcw className="h-4 w-4 mr-2" />
             Zurücksetzen
           </Button>
+        </div>
+
+        {/* Delete Event Section */}
+        <div className="pt-6 mt-6 border-t">
+          <div className="space-y-2">
+            <h4 className="text-sm font-medium text-muted-foreground">Danger Zone</h4>
+            <AlertDialog>
+              <AlertDialogTrigger asChild>
+                <Button variant="destructive" className="w-full">
+                  <Trash2 className="h-4 w-4 mr-2" />
+                  Veranstaltung löschen
+                </Button>
+              </AlertDialogTrigger>
+              <AlertDialogContent>
+                <AlertDialogHeader>
+                  <AlertDialogTitle>Veranstaltung wirklich löschen?</AlertDialogTitle>
+                  <AlertDialogDescription>
+                    Diese Aktion kann nicht rückgängig gemacht werden. Alle Daten dieser Veranstaltung werden dauerhaft gelöscht.
+                  </AlertDialogDescription>
+                </AlertDialogHeader>
+                <AlertDialogFooter>
+                  <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+                  <AlertDialogAction onClick={handleDeleteEvent} className="bg-destructive text-destructive-foreground">
+                    Löschen
+                  </AlertDialogAction>
+                </AlertDialogFooter>
+              </AlertDialogContent>
+            </AlertDialog>
+          </div>
         </div>
       </CardContent>
     </Card>

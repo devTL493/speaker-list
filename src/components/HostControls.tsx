@@ -153,8 +153,10 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           console.log("Host: Queue change detected:", payload);
           // Immediate fetch
           await fetchData();
-          // Delayed refetch to catch any race conditions with database operations
-          setTimeout(() => fetchData(), 300);
+          // Quick refetch to catch any race conditions
+          setTimeout(() => fetchData(), 100);
+          // Final safety refetch
+          setTimeout(() => fetchData(), 600);
         }
       )
       .subscribe((status) => {
@@ -176,8 +178,10 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           console.log("Host: Archive change detected:", payload);
           // Immediate fetch
           await fetchData();
-          // Delayed refetch to ensure all DB operations complete
-          setTimeout(() => fetchData(), 500);
+          // Quick refetch
+          setTimeout(() => fetchData(), 200);
+          // Final safety refetch
+          setTimeout(() => fetchData(), 600);
         }
       )
       .subscribe();
