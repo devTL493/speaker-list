@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -99,10 +99,8 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
         .eq("event_id", eventId)
         .order("position");
 
-      console.log("HostControls: Queue fetched:", queueData?.length || 0);
-      if (queueData) {
-        setQueue(queueData as any);
-      }
+      console.log("HostControls: Queue fetched:", queueData?.length || 0, "entries");
+      setQueue(queueData || []); // Explicitly set empty array if no data
 
       // Fetch pending speaking requests
       const { data: requestsData } = await supabase
@@ -221,6 +219,36 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
       supabase.removeChannel(requestsChannel);
     };
   }, [eventId]);
+
+  // Force refetch when queue becomes empty to ensure lobby updates
+  useEffect(() => {
+    if (queue.length === 0) {
+      console.log("HostControls: Queue is empty, forcing lobby recalculation");
+      const timer = setTimeout(() => {
+        fetchData();
+      }, 100);
+      return () => clearTimeout(timer);
+    }
+  }, [queue.length]);
+
+  // Calculate lobby participants reactively
+  const { participantsInQueue, lobbyParticipants } = useMemo(() => {
+    const inQueue = queue.map((entry) => entry.participant.id);
+    const inLobby = participants.filter(
+      (p) => !inQueue.includes(p.id)
+    );
+    
+    console.log("HostControls: Lobby calculation", {
+      queueSize: queue.length,
+      participantsInQueue: inQueue,
+      lobbyCount: inLobby.length,
+    });
+    
+    return {
+      participantsInQueue: inQueue,
+      lobbyParticipants: inLobby,
+    };
+  }, [queue, participants]);
 
   const handleApproveRequest = async (requestId: string, participantId: string) => {
     try {
@@ -435,19 +463,6 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
     }
   };
 
-  // Get participants not in queue (lobby)
-    const participantsInQueue = queue.map((entry) => entry.participant.id);
-    const lobbyParticipants = participants.filter(
-      (p) => !participantsInQueue.includes(p.id)
-    );
-    
-    console.log("HostControls render:", {
-      totalParticipants: participants.length,
-      queueSize: queue.length,
-      participantsInQueue,
-      lobbyParticipantsCount: lobbyParticipants.length,
-      lobbyParticipants: lobbyParticipants.map(p => ({ id: p.id, name: p.name })),
-    });
 
   return (
     <Card>

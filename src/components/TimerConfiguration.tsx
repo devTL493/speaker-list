@@ -51,14 +51,21 @@ export const TimerConfiguration = ({
 
   const handleSaveConfig = async () => {
     try {
+      const updateData: any = {
+        total_debate_time_minutes: totalMinutes,
+        speaker_time_seconds: speakerSeconds,
+        warning_threshold_seconds: warningThreshold,
+        timer_enabled: timerEnabled,
+      };
+      
+      // Initialize debate_started_at if enabling timer for the first time
+      if (timerEnabled && !currentConfig.debate_started_at) {
+        updateData.debate_started_at = new Date().toISOString();
+      }
+      
       const { error } = await supabase
         .from("events")
-        .update({
-          total_debate_time_minutes: totalMinutes,
-          speaker_time_seconds: speakerSeconds,
-          warning_threshold_seconds: warningThreshold,
-          timer_enabled: timerEnabled,
-        })
+        .update(updateData)
         .eq("id", eventId);
 
       if (error) throw error;

@@ -149,11 +149,24 @@ export default function Event() {
 
   const handleStartDebate = async () => {
     try {
+      const { data: currentEvent } = await supabase
+        .from("events")
+        .select("debate_started_at, actual_debate_start_time")
+        .eq("id", eventId)
+        .single();
+      
+      const updateData: any = {
+        actual_debate_start_time: new Date().toISOString(),
+      };
+      
+      // Also set debate_started_at if it's not set
+      if (!currentEvent?.debate_started_at) {
+        updateData.debate_started_at = new Date().toISOString();
+      }
+      
       const { error } = await supabase
         .from("events")
-        .update({
-          actual_debate_start_time: new Date().toISOString(),
-        })
+        .update(updateData)
         .eq("id", eventId);
 
       if (error) throw error;
@@ -496,7 +509,7 @@ export default function Event() {
       <Navigation />
 
       {/* Timer Display Area */}
-      {event.timer_enabled && event.debate_started_at && (
+      {event.timer_enabled && (
         <div className="bg-card border-b">
           <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-8">
             <DebateTimer

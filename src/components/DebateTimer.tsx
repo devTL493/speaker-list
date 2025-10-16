@@ -120,7 +120,7 @@ export const DebateTimer = ({
                 variant="ghost"
                 size="icon"
                 className="h-8 w-8"
-                onClick={!actualDebateStartTime ? onStart : debatePaused ? onResume : () => {}}
+                onClick={!actualDebateStartTime || debatePaused ? (debatePaused ? onResume : onStart) : () => {}}
                 disabled={actualDebateStartTime && !debatePaused}
               >
                 <Play className="h-4 w-4" />
