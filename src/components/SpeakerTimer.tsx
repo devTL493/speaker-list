@@ -20,6 +20,19 @@ export const SpeakerTimer = ({
   useEffect(() => {
     // Fetch current timer state
     const fetchTimerState = async () => {
+      // First check if there's anyone in the queue
+      const { data: queueData } = await supabase
+        .from("queue_entries")
+        .select("id")
+        .eq("event_id", eventId);
+      
+      if (!queueData || queueData.length === 0) {
+        console.log("SpeakerTimer: Queue is empty, deactivating timer");
+        setIsActive(false);
+        setElapsedSeconds(0);
+        return;
+      }
+      
       const { data: timerData, error } = await supabase
         .from("speaker_timers")
         .select("*")

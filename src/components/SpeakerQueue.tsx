@@ -289,22 +289,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     fetchPendingRequests();
     checkActiveRequest();
 
-    // If queue is empty, ensure all timers are stopped
-    const checkAndStopTimers = async () => {
-      if (queue.length === 0) {
-        console.log("SpeakerQueue: Queue is empty, stopping all timers");
-        const { error } = await supabase
-          .from("speaker_timers")
-          .update({ is_active: false })
-          .eq("event_id", eventId)
-          .eq("is_active", true);
-        
-        if (error) console.error("Error stopping timers:", error);
-      }
-    };
-    
-    checkAndStopTimers();
-
     // Subscribe to queue changes with logging
     const queueChannel = supabase
       .channel(`queue-speaker-${eventId}`)
@@ -413,6 +397,37 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       supabase.removeChannel(participantsChannel);
     };
   }, [eventId, participant]);
+
+  // Comprehensive timer cleanup when queue becomes empty
+  useEffect(() => {
+    const cleanupTimersIfQueueEmpty = async () => {
+      if (queue.length === 0) {
+        console.log("SpeakerQueue: Queue is empty, stopping and cleaning all timers");
+        
+        // Stop all active timers
+        await supabase
+          .from("speaker_timers")
+          .update({ is_active: false })
+          .eq("event_id", eventId)
+          .eq("is_active", true);
+        
+        // Delete all inactive timers to prevent accumulation
+        const { error } = await supabase
+          .from("speaker_timers")
+          .delete()
+          .eq("event_id", eventId)
+          .eq("is_active", false);
+        
+        if (error) {
+          console.error("SpeakerQueue: Error cleaning up timers:", error);
+        } else {
+          console.log("SpeakerQueue: Successfully cleaned up all timers");
+        }
+      }
+    };
+
+    cleanupTimersIfQueueEmpty();
+  }, [queue.length, eventId]);
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
@@ -531,6 +546,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
           .eq("is_active", true);
 
         if (timerError) console.error("Error stopping timer:", timerError);
+        
+        // Immediately delete inactive timers to prevent accumulation
+        const { error: deleteError } = await supabase
+          .from("speaker_timers")
+          .delete()
+          .eq("event_id", eventId)
+          .eq("is_active", false);
+        
+        if (deleteError) console.error("Error deleting inactive timers:", deleteError);
       }
 
       // Add to archive

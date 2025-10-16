@@ -41,7 +41,6 @@ export const DebateTimer = ({
   onResume,
 }: DebateTimerProps) => {
   const [remainingSeconds, setRemainingSeconds] = useState(totalMinutes * 60);
-  const [anySpeakerActive, setAnySpeakerActive] = useState(false);
   const [timerState, setTimerState] = useState<DebateTimerState>({
     actualDebateStartTime,
     debatePaused,
@@ -52,23 +51,12 @@ export const DebateTimer = ({
   const effectivePaused = timerState.debatePaused;
   const effectiveAccumulatedPause = timerState.accumulatedPause || 0;
 
-  // Ensure local timer state stays in sync with incoming props (e.g. on initial render)
-  useEffect(() => {
-    setTimerState({
-      actualDebateStartTime,
-      debatePaused,
-      accumulatedPause: accumulatedPause ?? 0,
-    });
-  }, [actualDebateStartTime, debatePaused, accumulatedPause]);
-
-  // Load debate timer state directly from Supabase to avoid stale props and subscribe for updates
+  // Load debate timer state directly from Supabase and subscribe for updates
   useEffect(() => {
     const fetchTimerState = async () => {
       const { data, error } = await supabase
-        .from("events_public")
-        .select(
-          "actual_debate_start_time, debate_paused, debate_accumulated_pause"
-        )
+        .from("events")
+        .select("actual_debate_start_time, debate_paused, debate_accumulated_pause")
         .eq("id", eventId)
         .maybeSingle();
 
@@ -78,9 +66,10 @@ export const DebateTimer = ({
       }
 
       if (data) {
+        console.log("DebateTimer: Fetched fresh state from DB:", data);
         setTimerState({
           actualDebateStartTime: data.actual_debate_start_time,
-          debatePaused: data.debate_paused,
+          debatePaused: data.debate_paused ?? false,
           accumulatedPause: data.debate_accumulated_pause || 0,
         });
       }
@@ -105,86 +94,13 @@ export const DebateTimer = ({
             debate_accumulated_pause?: number | null;
           };
 
-          setTimerState((current) => ({
-            actualDebateStartTime:
-              newState.actual_debate_start_time ?? current.actualDebateStartTime,
-            debatePaused: newState.debate_paused ?? current.debatePaused,
-            accumulatedPause:
-              newState.debate_accumulated_pause ?? current.accumulatedPause,
-          }));
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-    };
-  }, [eventId]);
-
-  // Ensure local timer state stays in sync with incoming props (e.g. on initial render)
-  useEffect(() => {
-    setTimerState({
-      actualDebateStartTime,
-      debatePaused,
-      accumulatedPause: accumulatedPause ?? 0,
-      debatePauseTime: debatePauseTime ?? null,
-    });
-  }, [actualDebateStartTime, debatePaused, accumulatedPause, debatePauseTime]);
-
-  // Load debate timer state directly from Supabase to avoid stale props and subscribe for updates
-  useEffect(() => {
-    const fetchTimerState = async () => {
-      const { data, error } = await supabase
-        .from("events_public")
-        .select(
-          "actual_debate_start_time, debate_paused, debate_accumulated_pause, debate_pause_time"
-        )
-        .eq("id", eventId)
-        .maybeSingle();
-
-      if (error) {
-        console.error("DebateTimer: Failed to fetch timer state", error);
-        return;
-      }
-
-      if (data) {
-        setTimerState({
-          actualDebateStartTime: data.actual_debate_start_time,
-          debatePaused: data.debate_paused,
-          accumulatedPause: data.debate_accumulated_pause || 0,
-          debatePauseTime: data.debate_pause_time ?? null,
-        });
-      }
-    };
-
-    fetchTimerState();
-
-    const channel = supabase
-      .channel(`debate-timer-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "UPDATE",
-          schema: "public",
-          table: "events",
-          filter: `id=eq.${eventId}`,
-        },
-        (payload) => {
-          const newState = payload.new as {
-            actual_debate_start_time?: string | null;
-            debate_paused?: boolean | null;
-            debate_accumulated_pause?: number | null;
-            debate_pause_time?: string | null;
-          };
-
-          setTimerState((current) => ({
-            actualDebateStartTime:
-              newState.actual_debate_start_time ?? current.actualDebateStartTime,
-            debatePaused: newState.debate_paused ?? current.debatePaused,
-            accumulatedPause:
-              newState.debate_accumulated_pause ?? current.accumulatedPause,
-            debatePauseTime: newState.debate_pause_time ?? current.debatePauseTime,
-          }));
+          console.log("DebateTimer: Realtime update received:", newState);
+          
+          setTimerState({
+            actualDebateStartTime: newState.actual_debate_start_time ?? null,
+            debatePaused: newState.debate_paused ?? false,
+            accumulatedPause: newState.debate_accumulated_pause || 0,
+          });
         }
       )
       .subscribe();
@@ -195,8 +111,6 @@ export const DebateTimer = ({
   }, [eventId]);
 
   // Continuous countdown from when first speaker starts
-  // NOTE: Timer continues regardless of queue state (empty or not)
-  // It only depends on actualDebateStartTime which persists in the database
   useEffect(() => {
     console.log("DebateTimer: Timer state changed", {
       actualDebateStartTime: effectiveStartTime,
@@ -205,17 +119,14 @@ export const DebateTimer = ({
       accumulatedPause: effectiveAccumulatedPause,
     });
 
-    // If debate hasn't actually started yet (no speaker has begun), show full time
+    // If debate hasn't actually started yet, show full time
     if (!effectiveStartTime) {
       console.log("DebateTimer: actualDebateStartTime is null, showing full time");
       setRemainingSeconds(totalMinutes * 60);
       return;
     }
 
-    console.log(
-      "DebateTimer: Timer running with actualDebateStartTime:",
-      effectiveStartTime
-    );
+    console.log("DebateTimer: Timer running with actualDebateStartTime:", effectiveStartTime);
 
     // If paused, don't update timer
     if (effectivePaused) {
