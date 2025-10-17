@@ -62,23 +62,29 @@ export default function AdminLogin() {
     setLoading(true);
 
     try {
-      const { data: authData, error: authError } = await supabase.auth.signUp({
-        email,
-        password,
-        options: {
-          emailRedirectTo: `${window.location.origin}/admin`,
+      // Call edge function to create admin
+      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-admin`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
         },
+        body: JSON.stringify({ email, password }),
       });
 
-      if (authError) throw authError;
-      if (!authData.user) throw new Error("Signup failed");
+      const data = await response.json();
 
-      // Assign admin role
-      const { error: roleError } = await supabase
-        .from("user_roles")
-        .insert({ user_id: authData.user.id, role: "admin" });
+      if (!response.ok) {
+        throw new Error(data.error || 'Signup failed');
+      }
 
-      if (roleError) throw roleError;
+      // Now login with the created credentials
+      const { error: loginError } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+
+      if (loginError) throw loginError;
 
       toast({
         title: "Account erstellt",
