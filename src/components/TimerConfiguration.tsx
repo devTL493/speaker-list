@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -13,6 +14,23 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { RotateCcw, Timer } from "lucide-react";
+
+const timerConfigSchema = z.object({
+  totalDebateTime: z.number()
+    .int("Muss eine ganze Zahl sein")
+    .min(1, "Muss mindestens 1 Minute sein")
+    .max(480, "Kann nicht mehr als 8 Stunden sein"),
+  speakerTime: z.number()
+    .int("Muss eine ganze Zahl sein")
+    .min(30, "Muss mindestens 30 Sekunden sein")
+    .max(1800, "Kann nicht mehr als 30 Minuten sein"),
+  warningThreshold: z.number()
+    .int("Muss eine ganze Zahl sein")
+    .min(5, "Muss mindestens 5 Sekunden sein")
+}).refine(data => data.warningThreshold < data.speakerTime, {
+  message: "Warnschwelle muss kleiner als Redezeit sein",
+  path: ["warningThreshold"]
+});
 
 interface TimerConfigurationProps {
   eventId: string;
@@ -51,37 +69,89 @@ export const TimerConfiguration = ({
 
   const handleSaveConfig = async () => {
     try {
-      const updateData: any = {
-        total_debate_time_minutes: totalMinutes,
-        speaker_time_seconds: speakerSeconds,
-        warning_threshold_seconds: warningThreshold,
-        timer_enabled: timerEnabled,
-      };
+      console.log("TimerConfiguration: Saving config...", { totalMinutes, speakerSeconds, warningThreshold, timerEnabled });
       
-      // Initialize debate_started_at if enabling timer for the first time
-      if (timerEnabled && !currentConfig.debate_started_at) {
-        updateData.debate_started_at = new Date().toISOString();
+      // Validate inputs
+      const validated = timerConfigSchema.parse({
+        totalDebateTime: totalMinutes,
+        speakerTime: speakerSeconds,
+        warningThreshold: warningThreshold,
+      });
+
+      // Get session token from localStorage - try multiple sources
+      let sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      
+      if (!sessionToken) {
+        // Try to get from participant storage
+        const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+        if (storedParticipant) {
+          const parsed = JSON.parse(storedParticipant);
+          if (parsed.role === 'host' && parsed.session_token) {
+            sessionToken = parsed.session_token;
+            localStorage.setItem(`host_session_${eventId}`, sessionToken);
+            console.log("TimerConfiguration: Restored session token from participant storage");
+          }
+        }
       }
       
-      const { error } = await supabase
-        .from("events")
-        .update(updateData)
-        .eq("id", eventId);
+      if (!sessionToken) {
+        console.error("TimerConfiguration: No session token found");
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte melden Sie sich erneut als Host an",
+          variant: "destructive",
+        });
+        return;
+      }
 
-      if (error) throw error;
+      console.log("TimerConfiguration: Calling update_event_timer_config RPC");
+      
+      // Call secure RPC function
+      const { error } = await supabase.rpc('update_event_timer_config', {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_timer_enabled: timerEnabled,
+        p_total_debate_time_minutes: validated.totalDebateTime,
+        p_speaker_time_seconds: validated.speakerTime,
+        p_warning_threshold_seconds: validated.warningThreshold,
+      });
 
+      if (error) {
+        console.error("TimerConfiguration: RPC error:", error);
+        throw error;
+      }
+
+      console.log("TimerConfiguration: Config saved successfully");
+      
       toast({
         title: "Timer konfiguriert",
         description: "Timer-Einstellungen wurden gespeichert",
       });
+      
+      // Force parent to refetch event data to update visibility
       onConfigUpdate();
+      
+      // Also trigger a manual refetch to ensure state is fresh
+      setTimeout(() => {
+        console.log("TimerConfiguration: Triggering delayed refetch for state sync");
+        onConfigUpdate();
+      }, 100);
     } catch (error) {
-      console.error("Error saving timer config:", error);
-      toast({
-        title: "Fehler",
-        description: "Timer-Einstellungen konnten nicht gespeichert werden",
-        variant: "destructive",
-      });
+      if (error instanceof z.ZodError) {
+        console.error("TimerConfiguration: Validation error:", error);
+        toast({
+          title: "Validierungsfehler",
+          description: error.errors[0].message,
+          variant: "destructive",
+        });
+      } else {
+        console.error("TimerConfiguration: Error saving config:", error);
+        toast({
+          title: "Fehler",
+          description: error instanceof Error ? error.message : "Timer-Einstellungen konnten nicht gespeichert werden",
+          variant: "destructive",
+        });
+      }
     }
   };
 
@@ -106,16 +176,35 @@ export const TimerConfiguration = ({
     }
 
     try {
-      const { error } = await supabase
-        .from("events")
-        .update({
-          debate_started_at: new Date().toISOString(),
-          timer_enabled: true,
-          total_debate_time_minutes: totalMinutes,
-          speaker_time_seconds: speakerSeconds,
-          warning_threshold_seconds: warningThreshold,
-        })
-        .eq("id", eventId);
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      // First save the timer configuration
+      await supabase.rpc('update_event_timer_config', {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_timer_enabled: true,
+        p_total_debate_time_minutes: totalMinutes,
+        p_speaker_time_seconds: speakerSeconds,
+        p_warning_threshold_seconds: warningThreshold,
+      });
+
+      // Then start the debate timer
+      const now = new Date().toISOString();
+      const { error } = await supabase.rpc('update_debate_timer_state', {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_debate_started_at: now,
+        p_actual_debate_start_time: now,
+        p_debate_paused: false,
+      });
 
       if (error) throw error;
 
@@ -136,13 +225,23 @@ export const TimerConfiguration = ({
 
   const handlePauseDebate = async () => {
     try {
-      const { error } = await supabase
-        .from("events")
-        .update({
-          debate_paused: true,
-          debate_pause_time: new Date().toISOString(),
-        })
-        .eq("id", eventId);
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const { error } = await supabase.rpc('update_debate_timer_state', {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_debate_paused: true,
+        p_debate_pause_time: now,
+      });
 
       if (error) throw error;
 
@@ -163,19 +262,28 @@ export const TimerConfiguration = ({
 
   const handleResumeDebate = async () => {
     try {
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
+      }
+
       // Calculate pause duration
       const pauseDuration = currentConfig.debate_pause_time
         ? Math.floor((Date.now() - new Date(currentConfig.debate_pause_time).getTime()) / 1000)
         : 0;
 
-      const { error } = await supabase
-        .from("events")
-        .update({
-          debate_paused: false,
-          debate_pause_time: null,
-          debate_accumulated_pause: (currentConfig.debate_accumulated_pause || 0) + pauseDuration,
-        })
-        .eq("id", eventId);
+      const { error } = await supabase.rpc('update_debate_timer_state', {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_debate_paused: false,
+        p_debate_pause_time: null,
+        p_debate_accumulated_pause: (currentConfig.debate_accumulated_pause || 0) + pauseDuration,
+      });
 
       if (error) throw error;
 
@@ -196,12 +304,22 @@ export const TimerConfiguration = ({
 
   const handleManualStartDebateTimer = async () => {
     try {
-      const { error } = await supabase
-        .from("events")
-        .update({
-          actual_debate_start_time: new Date().toISOString(),
-        })
-        .eq("id", eventId);
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const { error } = await supabase.rpc('update_debate_timer_state', {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_actual_debate_start_time: now,
+      });
 
       if (error) throw error;
 
@@ -221,27 +339,22 @@ export const TimerConfiguration = ({
 
   const handleResetTimers = async () => {
     try {
-      // Delete all active speaker timers
-      const { error: timerError } = await supabase
-        .from("speaker_timers")
-        .delete()
-        .eq("event_id", eventId);
+      const sessionToken = localStorage.getItem(`host_session_${eventId}`);
+      if (!sessionToken) {
+        toast({
+          title: "Authentifizierung erforderlich",
+          description: "Bitte als Host anmelden",
+          variant: "destructive",
+        });
+        return;
+      }
 
-      if (timerError) throw timerError;
+      const { error } = await supabase.rpc('reset_event_timers', {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
 
-      // Reset debate timer
-      const { error: eventError } = await supabase
-        .from("events")
-        .update({
-          debate_started_at: null,
-          actual_debate_start_time: null,
-          debate_paused: false,
-          debate_pause_time: null,
-          debate_accumulated_pause: 0,
-        })
-        .eq("id", eventId);
-
-      if (eventError) throw eventError;
+      if (error) throw error;
 
       toast({
         title: "Timer zurückgesetzt",
@@ -324,8 +437,9 @@ export const TimerConfiguration = ({
             id="total-time"
             type="number"
             min="1"
+            max="480"
             value={totalMinutes}
-            onChange={(e) => setTotalMinutes(parseInt(e.target.value) || 0)}
+            onChange={(e) => setTotalMinutes(Math.max(1, parseInt(e.target.value) || 1))}
           />
         </div>
 
@@ -334,9 +448,10 @@ export const TimerConfiguration = ({
           <Input
             id="speaker-time"
             type="number"
-            min="10"
+            min="30"
+            max="1800"
             value={speakerSeconds}
-            onChange={(e) => setSpeakerSeconds(parseInt(e.target.value) || 0)}
+            onChange={(e) => setSpeakerSeconds(Math.max(30, parseInt(e.target.value) || 30))}
           />
         </div>
 
@@ -348,9 +463,10 @@ export const TimerConfiguration = ({
             id="warning-threshold"
             type="number"
             min="5"
+            max={speakerSeconds - 1}
             value={warningThreshold}
             onChange={(e) =>
-              setWarningThreshold(parseInt(e.target.value) || 0)
+              setWarningThreshold(Math.max(5, parseInt(e.target.value) || 5))
             }
           />
         </div>

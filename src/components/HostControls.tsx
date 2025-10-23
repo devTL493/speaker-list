@@ -231,12 +231,12 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
     }
   }, [queue.length]);
 
-  // Calculate lobby participants reactively
+  // Calculate lobby participants reactively with alphabetical sorting
   const { participantsInQueue, lobbyParticipants } = useMemo(() => {
     const inQueue = queue.map((entry) => entry.participant.id);
-    const inLobby = participants.filter(
-      (p) => !inQueue.includes(p.id)
-    );
+    const inLobby = participants
+      .filter((p) => !inQueue.includes(p.id))
+      .sort((a, b) => a.name.toLowerCase().localeCompare(b.name.toLowerCase()));
     
     console.log("HostControls: Lobby calculation", {
       queueSize: queue.length,

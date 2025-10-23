@@ -449,6 +449,27 @@ export type Database = {
           },
         ]
       }
+      user_roles: {
+        Row: {
+          created_at: string | null
+          id: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Insert: {
+          created_at?: string | null
+          id?: string
+          role: Database["public"]["Enums"]["app_role"]
+          user_id: string
+        }
+        Update: {
+          created_at?: string | null
+          id?: string
+          role?: Database["public"]["Enums"]["app_role"]
+          user_id?: string
+        }
+        Relationships: []
+      }
     }
     Views: {
       events_public: {
@@ -536,6 +557,13 @@ export type Database = {
         }
         Returns: undefined
       }
+      has_role: {
+        Args: {
+          _role: Database["public"]["Enums"]["app_role"]
+          _user_id: string
+        }
+        Returns: boolean
+      }
       join_event_as_host: {
         Args: {
           p_event_id: string
@@ -557,6 +585,33 @@ export type Database = {
       }
       reorder_queue: {
         Args: { p_event_id: string }
+        Returns: undefined
+      }
+      reset_event_timers: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
+      update_debate_timer_state: {
+        Args: {
+          p_actual_debate_start_time?: string
+          p_debate_accumulated_pause?: number
+          p_debate_pause_time?: string
+          p_debate_paused?: boolean
+          p_debate_started_at?: string
+          p_event_id: string
+          p_session_token: string
+        }
+        Returns: undefined
+      }
+      update_event_timer_config: {
+        Args: {
+          p_event_id: string
+          p_session_token: string
+          p_speaker_time_seconds: number
+          p_timer_enabled: boolean
+          p_total_debate_time_minutes: number
+          p_warning_threshold_seconds: number
+        }
         Returns: undefined
       }
       update_queue_entry_speaking: {
@@ -582,6 +637,7 @@ export type Database = {
       }
     }
     Enums: {
+      app_role: "admin" | "user"
       gender_type: "male" | "flinta"
       participant_role: "host" | "speaker"
       request_status: "pending" | "approved" | "rejected"
@@ -713,6 +769,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
+      app_role: ["admin", "user"],
       gender_type: ["male", "flinta"],
       participant_role: ["host", "speaker"],
       request_status: ["pending", "approved", "rejected"],

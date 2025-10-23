@@ -31,6 +31,30 @@ export const SpeakerTimer = ({
 
       if (error) {
         console.error("SpeakerTimer: Failed to fetch timer state", error);
+      // First check if there's anyone in the queue
+      const { data: queueData } = await supabase
+        .from("queue_entries")
+        .select("id")
+        .eq("event_id", eventId);
+      
+      if (!queueData || queueData.length === 0) {
+        console.log("SpeakerTimer: Queue is empty, deactivating timer");
+        setIsActive(false);
+        setElapsedSeconds(0);
+        return;
+      }
+      
+      const { data: timerData, error } = await supabase
+        .from("speaker_timers")
+        .select("*")
+        .eq("event_id", eventId)
+        .eq("is_active", true)
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error) {
+        console.error("SpeakerTimer: Failed to fetch timer state", error);
         setIsActive(false);
         setElapsedSeconds(0);
         return;
@@ -50,7 +74,7 @@ export const SpeakerTimer = ({
         const elapsed = baseElapsed + elapsedSinceStart;
         setElapsedSeconds(elapsed);
       } else {
-        console.log("SpeakerTimer: No active timer found");
+        console.log("SpeakerTimer: No active timer found - STOPPING TIMER");
         setIsActive(false);
         setElapsedSeconds(0);
       }
@@ -69,7 +93,29 @@ export const SpeakerTimer = ({
           table: "speaker_timers",
           filter: `event_id=eq.${eventId}`,
         },
+        (payload) => {
+          console.log("SpeakerTimer: Database change detected:", payload.eventType);
+          if (payload.eventType === 'DELETE' || payload.eventType === 'UPDATE') {
+            console.log("SpeakerTimer: Timer deleted/updated, refetching state");
+          }
+          fetchTimerState();
+        }
+      )
+      .subscribe();
+
+    // Also subscribe to queue changes to detect when it becomes empty
+    const queueChannel = supabase
+      .channel(`speaker-timer-queue-${eventId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "DELETE",
+          schema: "public",
+          table: "queue_entries",
+          filter: `event_id=eq.${eventId}`,
+        },
         () => {
+          console.log("SpeakerTimer: Queue entry deleted, refetching");
           fetchTimerState();
         }
       )
@@ -77,18 +123,41 @@ export const SpeakerTimer = ({
 
     return () => {
       supabase.removeChannel(channel);
+      supabase.removeChannel(queueChannel);
     };
   }, [eventId]);
 
   useEffect(() => {
-    if (!isActive) return;
+    if (!isActive) {
+      console.log("SpeakerTimer: Interval cleared, timer not active");
+      return;
+    }
 
     const interval = setInterval(() => {
       setElapsedSeconds((prev) => prev + 1);
     }, 1000);
 
-    return () => clearInterval(interval);
-  }, [isActive]);
+    // Safety check every 5 seconds to ensure we're still in sync with DB
+    const safetyCheck = setInterval(async () => {
+      const { data } = await supabase
+        .from("speaker_timers")
+        .select("id")
+        .eq("event_id", eventId)
+        .eq("is_active", true)
+        .maybeSingle();
+      
+      if (!data) {
+        console.log("SpeakerTimer: Safety check - no active timer, forcing stop");
+        setIsActive(false);
+        setElapsedSeconds(0);
+      }
+    }, 5000);
+
+    return () => {
+      clearInterval(interval);
+      clearInterval(safetyCheck);
+    };
+  }, [isActive, eventId]);
 
   // Show configuration error if speaker time limit is not set
   if (!speakerTimeLimit) {
