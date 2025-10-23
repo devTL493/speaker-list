@@ -508,6 +508,26 @@ export default function Event() {
       {/* Timer Display Area - Always visible when configured */}
       {(event.total_debate_time_minutes || event.speaker_time_seconds) && (
         <div className="bg-card border-b">
+          <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-8">
+            <DebateTimer
+              totalMinutes={event.total_debate_time_minutes || 60}
+              warningThresholdSeconds={event.warning_threshold_seconds || 30}
+              debateStartedAt={event.debate_started_at}
+              actualDebateStartTime={event.actual_debate_start_time}
+              debatePaused={event.debate_paused}
+              accumulatedPause={event.debate_accumulated_pause || 0}
+              debatePauseTime={event.debate_pause_time}
+              eventId={eventId!}
+              isHost={participant?.role === "host"}
+              onStart={handleStartDebate}
+              onPause={handlePauseDebate}
+              onResume={handleResumeDebate}
+            />
+            <SpeakerTimer
+              eventId={eventId!}
+              speakerTimeLimit={event.speaker_time_seconds}
+              warningThresholdSeconds={event.warning_threshold_seconds || 30}
+            />
           <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-12">
             {event.total_debate_time_minutes && (
               <>

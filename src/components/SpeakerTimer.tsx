@@ -20,6 +20,17 @@ export const SpeakerTimer = ({
   useEffect(() => {
     // Fetch current timer state
     const fetchTimerState = async () => {
+      const { data: timerData, error } = await supabase
+        .from("speaker_timers")
+        .select("*")
+        .eq("event_id", eventId)
+        .eq("is_active", true)
+        .order("started_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (error) {
+        console.error("SpeakerTimer: Failed to fetch timer state", error);
       // First check if there's anyone in the queue
       const { data: queueData } = await supabase
         .from("queue_entries")
