@@ -63,19 +63,16 @@ export default function AdminLogin() {
 
     try {
       // Call edge function to create admin
-      const response = await fetch(`${import.meta.env.VITE_SUPABASE_URL}/functions/v1/create-admin`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-        },
-        body: JSON.stringify({ email, password }),
+      const { data, error: functionError } = await supabase.functions.invoke('create-admin', {
+        body: { email, password }
       });
 
-      const data = await response.json();
+      if (functionError) {
+        throw new Error(functionError.message || 'Signup failed');
+      }
 
-      if (!response.ok) {
-        throw new Error(data.error || 'Signup failed');
+      if (data?.error) {
+        throw new Error(data.error);
       }
 
       // Now login with the created credentials
