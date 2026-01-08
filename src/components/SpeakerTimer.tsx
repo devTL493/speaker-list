@@ -33,7 +33,7 @@ export const SpeakerTimer = ({
         return;
       }
       
-      const { data: timerData, error: timerError } = await supabase
+      const { data: activeTimerRow, error: activeTimerError } = await supabase
         .from("speaker_timers")
         .select("*")
         .eq("event_id", eventId)
@@ -42,20 +42,20 @@ export const SpeakerTimer = ({
         .limit(1)
         .maybeSingle();
 
-      if (timerError) {
-        console.error("SpeakerTimer: Failed to fetch timer state", timerError);
+      if (activeTimerError) {
+        console.error("SpeakerTimer: Failed to fetch timer state", activeTimerError);
         setIsActive(false);
         setElapsedSeconds(0);
         return;
       }
 
-      console.log("SpeakerTimer: Fetched timer state:", timerData);
+      console.log("SpeakerTimer: Fetched timer state:", activeTimerRow);
 
-      if (timerData) {
+      if (activeTimerRow) {
         setIsActive(true);
-        const baseElapsed = timerData.elapsed_seconds ?? 0;
-        const startedAt = timerData.started_at
-          ? new Date(timerData.started_at).getTime()
+        const baseElapsed = activeTimerRow.elapsed_seconds ?? 0;
+        const startedAt = activeTimerRow.started_at
+          ? new Date(activeTimerRow.started_at).getTime()
           : null;
         const elapsedSinceStart = startedAt
           ? Math.floor((Date.now() - startedAt) / 1000)
@@ -128,14 +128,14 @@ export const SpeakerTimer = ({
 
     // Safety check every 5 seconds to ensure we're still in sync with DB
     const safetyCheck = setInterval(async () => {
-      const { data } = await supabase
+      const { data: activeTimerExists } = await supabase
         .from("speaker_timers")
         .select("id")
         .eq("event_id", eventId)
         .eq("is_active", true)
         .maybeSingle();
       
-      if (!data) {
+      if (!activeTimerExists) {
         console.log("SpeakerTimer: Safety check - no active timer, forcing stop");
         setIsActive(false);
         setElapsedSeconds(0);

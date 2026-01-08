@@ -583,10 +583,7 @@ export type Database = {
         }
         Returns: Json
       }
-      reorder_queue: {
-        Args: { p_event_id: string }
-        Returns: undefined
-      }
+      reorder_queue: { Args: { p_event_id: string }; Returns: undefined }
       reset_event_timers: {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined
