@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -12,8 +12,25 @@ export default function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [adminExists, setAdminExists] = useState<boolean | null>(null);
   const navigate = useNavigate();
   const { toast } = useToast();
+
+  useEffect(() => {
+    const checkAdminExists = async () => {
+      try {
+        const { data, error } = await supabase.functions.invoke('check-admin-exists');
+        if (!error && data) {
+          setAdminExists(data.adminExists);
+        }
+      } catch (err) {
+        console.error('Failed to check admin status:', err);
+        // Default to showing both tabs on error
+        setAdminExists(null);
+      }
+    };
+    checkAdminExists();
+  }, []);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -62,13 +79,24 @@ export default function AdminLogin() {
     setLoading(true);
 
     try {
-      // Call edge function to create admin
       const { data, error: functionError } = await supabase.functions.invoke('create-admin', {
         body: { email, password }
       });
 
+      // Handle edge function errors properly
       if (functionError) {
-        throw new Error(functionError.message || 'Signup failed');
+        let errorMessage = 'Signup failed';
+        try {
+          // Try to parse the error body for the actual message
+          if (functionError.context) {
+            const bodyText = await functionError.context.text();
+            const parsed = JSON.parse(bodyText);
+            errorMessage = parsed.error || errorMessage;
+          }
+        } catch {
+          errorMessage = functionError.message || errorMessage;
+        }
+        throw new Error(errorMessage);
       }
 
       if (data?.error) {
@@ -114,9 +142,11 @@ export default function AdminLogin() {
         </CardHeader>
         <CardContent>
           <Tabs defaultValue="login" className="w-full">
-            <TabsList className="grid w-full grid-cols-2">
+            <TabsList className={`grid w-full ${adminExists === false ? 'grid-cols-2' : 'grid-cols-1'}`}>
               <TabsTrigger value="login">Login</TabsTrigger>
-              <TabsTrigger value="signup">Sign Up</TabsTrigger>
+              {adminExists === false && (
+                <TabsTrigger value="signup">Sign Up</TabsTrigger>
+              )}
             </TabsList>
             <TabsContent value="login">
               <form onSubmit={handleLogin} className="space-y-4">
@@ -153,6 +183,7 @@ export default function AdminLogin() {
                 </Button>
               </form>
             </TabsContent>
+            {adminExists === false && (
             <TabsContent value="signup">
               <form onSubmit={handleSignup} className="space-y-4">
                 <div className="space-y-2">
@@ -188,6 +219,7 @@ export default function AdminLogin() {
                 </Button>
               </form>
             </TabsContent>
+            )}
           </Tabs>
         </CardContent>
       </Card>
