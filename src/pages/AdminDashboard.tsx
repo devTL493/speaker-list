@@ -3,10 +3,12 @@ import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { LogOut, Trash2, Edit, Users, Calendar } from "lucide-react";
+import { LogOut, Trash2, Edit, Users, Calendar, UserPlus, Shield } from "lucide-react";
 import { format } from "date-fns";
+import AdminRequests from "@/components/AdminRequests";
 
 interface Event {
   id: string;
@@ -18,16 +20,24 @@ interface Event {
   timer_enabled: boolean;
 }
 
+interface AdminStatus {
+  isSuperAdmin: boolean;
+  status: string;
+}
+
 export default function AdminDashboard() {
   const [events, setEvents] = useState<Event[]>([]);
   const [loading, setLoading] = useState(true);
   const [deleteEventId, setDeleteEventId] = useState<string | null>(null);
+  const [adminStatus, setAdminStatus] = useState<AdminStatus | null>(null);
+  const [pendingCount, setPendingCount] = useState(0);
   const navigate = useNavigate();
   const { toast } = useToast();
 
   useEffect(() => {
     checkAdminAccess();
     fetchEvents();
+    fetchPendingCount();
   }, []);
 
   const checkAdminAccess = async () => {
@@ -38,22 +48,23 @@ export default function AdminDashboard() {
       return;
     }
 
-    // Quick check for UX - actual security enforced by RLS policies
-    const { data: roleData } = await supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", user.id)
-      .eq("role", "admin")
-      .single();
-
-    if (!roleData) {
+    // Check admin status via edge function
+    const { data, error } = await supabase.functions.invoke('check-user-admin-status');
+    
+    if (error || !data?.hasAdminRole || data?.status !== 'approved') {
       toast({
         title: "Zugriff verweigert",
-        description: "Sie benötigen Admin-Rechte",
+        description: "Sie benötigen genehmigte Admin-Rechte",
         variant: "destructive",
       });
       navigate("/admin");
+      return;
     }
+
+    setAdminStatus({
+      isSuperAdmin: data.isSuperAdmin,
+      status: data.status
+    });
   };
 
   const fetchEvents = async () => {
@@ -75,6 +86,15 @@ export default function AdminDashboard() {
     setLoading(false);
   };
 
+  const fetchPendingCount = async () => {
+    try {
+      const { data } = await supabase.functions.invoke('list-admin-requests');
+      setPendingCount(data?.requests?.length || 0);
+    } catch (error) {
+      console.error('Failed to fetch pending count:', error);
+    }
+  };
+
   const handleLogout = async () => {
     await supabase.auth.signOut();
     navigate("/admin");
@@ -89,7 +109,6 @@ export default function AdminDashboard() {
       .eq("id", deleteEventId);
 
     if (error) {
-      // Handle RLS policy violations specifically
       if (error.code === 'PGRST301' || error.message.includes('policy')) {
         toast({
           title: "Zugriff verweigert",
@@ -118,9 +137,19 @@ export default function AdminDashboard() {
     <div className="min-h-screen bg-gradient-to-br from-background via-muted/20 to-background">
       <div className="max-w-7xl mx-auto p-6">
         <div className="flex items-center justify-between mb-8">
-          <div>
-            <h1 className="text-4xl font-bold">Admin Dashboard</h1>
-            <p className="text-muted-foreground mt-2">Verwalten Sie alle Events</p>
+          <div className="flex items-center gap-3">
+            <div>
+              <h1 className="text-4xl font-bold">Admin Dashboard</h1>
+              <p className="text-muted-foreground mt-2 flex items-center gap-2">
+                Verwalten Sie alle Events
+                {adminStatus?.isSuperAdmin && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/10 text-primary text-xs font-medium rounded-full">
+                    <Shield className="h-3 w-3" />
+                    Super Admin
+                  </span>
+                )}
+              </p>
+            </div>
           </div>
           <Button onClick={handleLogout} variant="outline">
             <LogOut className="h-4 w-4 mr-2" />
@@ -128,69 +157,93 @@ export default function AdminDashboard() {
           </Button>
         </div>
 
-        {loading ? (
-          <div className="text-center py-12">
-            <p className="text-muted-foreground">Lade Events...</p>
-          </div>
-        ) : events.length === 0 ? (
-          <Card>
-            <CardContent className="py-12 text-center">
-              <Calendar className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-muted-foreground">Keine Events vorhanden</p>
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
-            {events.map((event) => (
-              <Card key={event.id} className={!event.is_active ? "opacity-60" : ""}>
-                <CardHeader>
-                  <div className="flex items-start justify-between">
-                    <div className="flex-1">
-                      <CardTitle className="line-clamp-2">{event.title}</CardTitle>
-                      <CardDescription className="mt-2">
-                        {format(new Date(event.created_at), "dd.MM.yyyy HH:mm")}
-                      </CardDescription>
-                    </div>
-                    <div className={`px-2 py-1 rounded text-xs font-medium ${
-                      event.is_active ? "bg-green-500/20 text-green-700 dark:text-green-300" : "bg-gray-500/20 text-gray-700 dark:text-gray-300"
-                    }`}>
-                      {event.is_active ? "Aktiv" : "Inaktiv"}
-                    </div>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  {event.description && (
-                    <p className="text-sm text-muted-foreground line-clamp-2">
-                      {event.description}
-                    </p>
-                  )}
-                  <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                    <Users className="h-3 w-3" />
-                    <span>Modus: {event.speaking_mode}</span>
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => navigate(`/event/${event.id}`)}
-                    >
-                      <Edit className="h-3 w-3 mr-1" />
-                      Öffnen
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="destructive"
-                      onClick={() => setDeleteEventId(event.id)}
-                    >
-                      <Trash2 className="h-3 w-3" />
-                    </Button>
-                  </div>
+        <Tabs defaultValue="events" className="space-y-6">
+          <TabsList>
+            <TabsTrigger value="events" className="flex items-center gap-2">
+              <Calendar className="h-4 w-4" />
+              Events
+            </TabsTrigger>
+            <TabsTrigger value="requests" className="flex items-center gap-2">
+              <UserPlus className="h-4 w-4" />
+              Anfragen
+              {pendingCount > 0 && (
+                <span className="ml-1 px-2 py-0.5 bg-amber-500 text-white text-xs font-medium rounded-full">
+                  {pendingCount}
+                </span>
+              )}
+            </TabsTrigger>
+          </TabsList>
+
+          <TabsContent value="events">
+            {loading ? (
+              <div className="text-center py-12">
+                <p className="text-muted-foreground">Lade Events...</p>
+              </div>
+            ) : events.length === 0 ? (
+              <Card>
+                <CardContent className="py-12 text-center">
+                  <Calendar className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
+                  <p className="text-muted-foreground">Keine Events vorhanden</p>
                 </CardContent>
               </Card>
-            ))}
-          </div>
-        )}
+            ) : (
+              <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-3">
+                {events.map((event) => (
+                  <Card key={event.id} className={!event.is_active ? "opacity-60" : ""}>
+                    <CardHeader>
+                      <div className="flex items-start justify-between">
+                        <div className="flex-1">
+                          <CardTitle className="line-clamp-2">{event.title}</CardTitle>
+                          <CardDescription className="mt-2">
+                            {format(new Date(event.created_at), "dd.MM.yyyy HH:mm")}
+                          </CardDescription>
+                        </div>
+                        <div className={`px-2 py-1 rounded text-xs font-medium ${
+                          event.is_active ? "bg-green-500/20 text-green-700 dark:text-green-300" : "bg-gray-500/20 text-gray-700 dark:text-gray-300"
+                        }`}>
+                          {event.is_active ? "Aktiv" : "Inaktiv"}
+                        </div>
+                      </div>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                      {event.description && (
+                        <p className="text-sm text-muted-foreground line-clamp-2">
+                          {event.description}
+                        </p>
+                      )}
+                      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                        <Users className="h-3 w-3" />
+                        <span>Modus: {event.speaking_mode}</span>
+                      </div>
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          className="flex-1"
+                          onClick={() => navigate(`/event/${event.id}`)}
+                        >
+                          <Edit className="h-3 w-3 mr-1" />
+                          Öffnen
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => setDeleteEventId(event.id)}
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </Button>
+                      </div>
+                    </CardContent>
+                  </Card>
+                ))}
+              </div>
+            )}
+          </TabsContent>
+
+          <TabsContent value="requests">
+            <AdminRequests />
+          </TabsContent>
+        </Tabs>
       </div>
 
       <AlertDialog open={!!deleteEventId} onOpenChange={() => setDeleteEventId(null)}>

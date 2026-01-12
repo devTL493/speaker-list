@@ -58,10 +58,15 @@ serve(async (req) => {
     if (userError) throw userError;
     if (!userData.user) throw new Error('User creation failed');
 
-    // Assign admin role
+    // Assign admin role with super admin status (first admin)
     const { error: roleError } = await supabaseAdmin
       .from('user_roles')
-      .insert({ user_id: userData.user.id, role: 'admin' });
+      .insert({ 
+        user_id: userData.user.id, 
+        role: 'admin',
+        status: 'approved',
+        is_super_admin: true
+      });
 
     if (roleError) throw roleError;
 

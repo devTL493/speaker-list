@@ -9,6 +9,7 @@ import EventList from "./pages/EventList";
 import Event from "./pages/Event";
 import AdminLogin from "./pages/AdminLogin";
 import AdminDashboard from "./pages/AdminDashboard";
+import PendingApproval from "./pages/PendingApproval";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -25,6 +26,7 @@ const App = () => (
             <Route path="/event/:eventId" element={<Event />} />
             <Route path="/admin" element={<AdminLogin />} />
             <Route path="/admin/events" element={<AdminDashboard />} />
+            <Route path="/admin/pending" element={<PendingApproval />} />
             {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
             <Route path="*" element={<NotFound />} />
           </Routes>
