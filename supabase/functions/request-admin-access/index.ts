@@ -1,10 +1,75 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Resend } from "https://esm.sh/resend@2.0.0";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+async function notifySuperAdmins(supabaseAdmin: any, requesterEmail: string) {
+  try {
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendApiKey) {
+      console.log('RESEND_API_KEY not configured, skipping email notification');
+      return;
+    }
+
+    const resend = new Resend(resendApiKey);
+
+    // Get all super admins
+    const { data: superAdmins, error: adminError } = await supabaseAdmin
+      .from('user_roles')
+      .select('user_id')
+      .eq('role', 'admin')
+      .eq('status', 'approved')
+      .eq('is_super_admin', true);
+
+    if (adminError || !superAdmins || superAdmins.length === 0) {
+      console.log('No super admins found to notify');
+      return;
+    }
+
+    // Get super admin emails
+    const adminEmails: string[] = [];
+    for (const admin of superAdmins) {
+      const { data: userData } = await supabaseAdmin.auth.admin.getUserById(admin.user_id);
+      if (userData?.user?.email) {
+        adminEmails.push(userData.user.email);
+      }
+    }
+
+    if (adminEmails.length === 0) {
+      console.log('No admin emails found');
+      return;
+    }
+
+    console.log(`Sending new request notification to ${adminEmails.length} super admin(s)`);
+
+    const emailResponse = await resend.emails.send({
+      from: "Redeleitung <onboarding@resend.dev>",
+      to: adminEmails,
+      subject: "Neue Admin-Anfrage eingegangen",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+          <h1 style="color: #333;">Neue Admin-Anfrage</h1>
+          <p>Eine neue Anfrage für Admin-Zugang wurde eingereicht:</p>
+          <div style="background-color: #f5f5f5; padding: 16px; border-radius: 8px; margin: 16px 0;">
+            <p style="margin: 0;"><strong>E-Mail:</strong> ${requesterEmail}</p>
+          </div>
+          <p>Bitte melden Sie sich im Admin-Dashboard an, um die Anfrage zu bearbeiten.</p>
+          <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
+          <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
+        </div>
+      `,
+    });
+
+    console.log("New request notification sent:", emailResponse);
+  } catch (emailError) {
+    console.error('Failed to send email notification:', emailError);
+    // Don't throw - email failure shouldn't block the request
+  }
+}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -95,6 +160,9 @@ serve(async (req) => {
     }
 
     console.log('Admin access request created for:', email);
+
+    // Send email notification to super admins (non-blocking)
+    await notifySuperAdmins(supabaseAdmin, email);
 
     return new Response(
       JSON.stringify({ 
