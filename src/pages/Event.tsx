@@ -16,8 +16,11 @@ import { EventNotepad } from "@/components/EventNotepad";
 import { ClockDisplay } from "@/components/ClockDisplay";
 import { DebateTimer } from "@/components/DebateTimer";
 import { SpeakerTimer } from "@/components/SpeakerTimer";
+import { PasswordInput } from "@/components/ui/password-input";
+import { PasswordWithConfirmation } from "@/components/ui/password-with-confirmation";
 import { Trash2 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
+
 type Event = {
   id: string;
   title: string;
@@ -34,25 +37,24 @@ type Event = {
   debate_pause_time: string | null;
   debate_accumulated_pause: number;
 };
+
 type Participant = {
   id: string;
   name: string;
   role: "host" | "speaker";
   gender: "male" | "flinta";
 };
+
 export default function Event() {
-  const {
-    eventId
-  } = useParams();
+  const { eventId } = useParams();
   const navigate = useNavigate();
-  const {
-    toast
-  } = useToast();
+  const { toast } = useToast();
   const [event, setEvent] = useState<Event | null>(null);
   const [participant, setParticipant] = useState<Participant | null>(null);
   const [showJoinDialog, setShowJoinDialog] = useState(true);
   const [isSigningBackIn, setIsSigningBackIn] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [passphraseValid, setPassphraseValid] = useState(false);
   const [joinForm, setJoinForm] = useState({
     name: "",
     role: "speaker" as "host" | "speaker",
@@ -60,15 +62,13 @@ export default function Event() {
     password: "",
     passphrase: ""
   });
+
   const fetchEvent = async () => {
     if (!eventId) return;
     
     console.log("Event.tsx: Fetching event data...");
     
-    const {
-      data,
-      error
-    } = await supabase.from("events").select("*").eq("id", eventId).single();
+    const { data, error } = await supabase.from("events").select("*").eq("id", eventId).single();
     
     if (error) {
       console.error("Event.tsx: Error fetching event:", error);
@@ -83,6 +83,7 @@ export default function Event() {
     console.log("Event.tsx: Event data fetched:", data);
     setEvent(data as any);
   };
+
   useEffect(() => {
     if (!eventId) return;
 
@@ -104,6 +105,7 @@ export default function Event() {
       supabase.removeChannel(eventsChannel);
     };
   }, [eventId]);
+
   useEffect(() => {
     if (!eventId) return;
 
@@ -112,10 +114,7 @@ export default function Event() {
     const restoreParticipant = async () => {
       if (storedParticipantData) {
         const stored = JSON.parse(storedParticipantData);
-        const {
-          data,
-          error
-        } = await supabase.from("participants").select("*").eq("id", stored.id).eq("event_id", eventId).single();
+        const { data, error } = await supabase.from("participants").select("*").eq("id", stored.id).eq("event_id", eventId).single();
         if (data && !error) {
           setParticipant(data);
           setShowJoinDialog(false);
@@ -157,6 +156,7 @@ export default function Event() {
       });
     }
   }, [event]);
+
   const handleStartDebate = async () => {
     try {
       const sessionToken = localStorage.getItem(`host_session_${eventId}`);
@@ -195,6 +195,7 @@ export default function Event() {
       });
     }
   };
+
   const handlePauseDebate = async () => {
     try {
       const sessionToken = localStorage.getItem(`host_session_${eventId}`);
@@ -229,6 +230,7 @@ export default function Event() {
       });
     }
   };
+
   const handleResumeDebate = async () => {
     try {
       const sessionToken = localStorage.getItem(`host_session_${eventId}`);
@@ -274,6 +276,7 @@ export default function Event() {
       });
     }
   };
+
   const handleDeleteEvent = async () => {
     try {
       const sessionToken = localStorage.getItem(`host_session_${eventId}`);
@@ -285,9 +288,7 @@ export default function Event() {
         });
         return;
       }
-      const {
-        error
-      } = await supabase.rpc("delete_event_secure", {
+      const { error } = await supabase.rpc("delete_event_secure", {
         p_event_id: eventId,
         p_session_token: sessionToken
       });
@@ -307,6 +308,11 @@ export default function Event() {
       });
     }
   };
+
+  const handlePassphraseValidChange = useCallback((valid: boolean) => {
+    setPassphraseValid(valid);
+  }, []);
+
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!event) return;
@@ -321,15 +327,18 @@ export default function Event() {
       });
       return;
     }
+    
     const passphrase = joinForm.passphrase?.trim();
-    if (passphrase && (passphrase.length < 4 || passphrase.length > 100)) {
+    // Only validate passphrase if user entered one AND confirmation is required
+    if (passphrase && passphrase.length > 0 && !passphraseValid) {
       toast({
         title: "Validierungsfehler",
-        description: "Passwort muss zwischen 4 und 100 Zeichen lang sein",
+        description: "Bitte bestätigen Sie Ihr Passwort",
         variant: "destructive"
       });
       return;
     }
+    
     try {
       let participantId: string;
       let sessionToken: string;
@@ -345,10 +354,7 @@ export default function Event() {
         }
 
         // Use server-side host authentication
-        const {
-          data,
-          error
-        } = await supabase.rpc("join_event_as_host", {
+        const { data, error } = await supabase.rpc("join_event_as_host", {
           p_event_id: eventId,
           p_name: name,
           p_gender: joinForm.gender,
@@ -368,10 +374,7 @@ export default function Event() {
         sessionToken = authData.session_token;
       } else {
         // Use server-side speaker authentication
-        const {
-          data,
-          error
-        } = await supabase.rpc("join_event_as_speaker", {
+        const { data, error } = await supabase.rpc("join_event_as_speaker", {
           p_event_id: eventId,
           p_name: name,
           p_gender: joinForm.gender,
@@ -391,10 +394,7 @@ export default function Event() {
       }
 
       // Fetch the participant data
-      const {
-        data: participantData,
-        error: fetchError
-      } = await supabase.from("participants").select("*").eq("id", participantId).single();
+      const { data: participantData, error: fetchError } = await supabase.from("participants").select("*").eq("id", participantId).single();
       if (fetchError || !participantData) {
         toast({
           title: "Fehler",
@@ -429,6 +429,7 @@ export default function Event() {
       });
     }
   };
+
   const handleSignBackIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!event) return;
@@ -452,10 +453,7 @@ export default function Event() {
       });
       return;
     }
-    const {
-      data,
-      error
-    } = await supabase.rpc("authenticate_participant", {
+    const { data, error } = await supabase.rpc("authenticate_participant", {
       p_event_id: eventId,
       p_name: name,
       p_passphrase: passphrase
@@ -473,10 +471,7 @@ export default function Event() {
     const sessionToken = authData.session_token;
 
     // Fetch the participant data
-    const {
-      data: participantData,
-      error: fetchError
-    } = await supabase.from("participants").select("*").eq("id", participantId).single();
+    const { data: participantData, error: fetchError } = await supabase.from("participants").select("*").eq("id", participantId).single();
     if (fetchError || !participantData) {
       toast({
         title: "Fehler",
@@ -497,12 +492,17 @@ export default function Event() {
       description: `Angemeldet als ${participantData.name}`
     });
   };
+
   if (!event) {
-    return <div className="min-h-screen bg-background flex items-center justify-center">
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
         <p className="text-muted-foreground">Veranstaltung wird geladen...</p>
-      </div>;
+      </div>
+    );
   }
-  return <div className="min-h-screen bg-background">
+
+  return (
+    <div className="min-h-screen bg-background">
       <Navigation />
 
       {/* Timer Display Area - Always visible when configured */}
@@ -545,9 +545,16 @@ export default function Event() {
             <CardHeader className="relative">
               {/* EventSharing and Delete - absolute positioned top-right */}
               <div className="absolute top-4 right-4 flex items-center gap-2">
-                {participant?.role === "host" && <Button variant="ghost" size="icon" onClick={() => setShowDeleteDialog(true)} className="text-muted-foreground hover:text-destructive">
+                {participant?.role === "host" && (
+                  <Button 
+                    variant="ghost" 
+                    size="icon" 
+                    onClick={() => setShowDeleteDialog(true)} 
+                    className="text-muted-foreground hover:text-destructive"
+                  >
                     <Trash2 className="h-4 w-4" />
-                  </Button>}
+                  </Button>
+                )}
                 <EventSharing eventId={eventId!} />
               </div>
 
@@ -557,9 +564,11 @@ export default function Event() {
                 <span className="text-sm bg-primary/10 text-primary px-3 py-1 rounded-full">
                   {event.speaking_mode === "normal" ? "Normal Quotiert" : "Doppelt Quotiert"}
                 </span>
-                {participant && <span className="text-sm bg-accent px-3 py-1 rounded-full">
+                {participant && (
+                  <span className="text-sm bg-accent px-3 py-1 rounded-full">
                     {participant.role === "host" ? "Host" : "Speaker"} • {participant.name}
-                  </span>}
+                  </span>
+                )}
               </div>
             </CardHeader>
           </Card>
@@ -584,22 +593,34 @@ export default function Event() {
 
           <div className="grid md:grid-cols-2 gap-6">
             <div className="space-y-6">
-              <SpeakerQueue eventId={eventId!} participant={participant} speakingMode={event.speaking_mode} timerConfig={{
-              speaker_time_seconds: event.speaker_time_seconds,
-              warning_threshold_seconds: event.warning_threshold_seconds,
-              timer_enabled: event.timer_enabled
-            }} />
-              {participant?.role === "host" && <HostControls eventId={eventId!} speakingMode={event.speaking_mode} timerConfig={{
-              total_debate_time_minutes: event.total_debate_time_minutes,
-              speaker_time_seconds: event.speaker_time_seconds,
-              warning_threshold_seconds: event.warning_threshold_seconds,
-              timer_enabled: event.timer_enabled,
-              debate_started_at: event.debate_started_at,
-              actual_debate_start_time: event.actual_debate_start_time,
-              debate_paused: event.debate_paused,
-              debate_pause_time: event.debate_pause_time,
-              debate_accumulated_pause: event.debate_accumulated_pause || 0
-            }} onTimerUpdate={fetchEvent} />}
+              <SpeakerQueue 
+                eventId={eventId!} 
+                participant={participant} 
+                speakingMode={event.speaking_mode} 
+                timerConfig={{
+                  speaker_time_seconds: event.speaker_time_seconds,
+                  warning_threshold_seconds: event.warning_threshold_seconds,
+                  timer_enabled: event.timer_enabled
+                }} 
+              />
+              {participant?.role === "host" && (
+                <HostControls 
+                  eventId={eventId!} 
+                  speakingMode={event.speaking_mode} 
+                  timerConfig={{
+                    total_debate_time_minutes: event.total_debate_time_minutes,
+                    speaker_time_seconds: event.speaker_time_seconds,
+                    warning_threshold_seconds: event.warning_threshold_seconds,
+                    timer_enabled: event.timer_enabled,
+                    debate_started_at: event.debate_started_at,
+                    actual_debate_start_time: event.actual_debate_start_time,
+                    debate_paused: event.debate_paused,
+                    debate_pause_time: event.debate_pause_time,
+                    debate_accumulated_pause: event.debate_accumulated_pause || 0
+                  }} 
+                  onTimerUpdate={fetchEvent} 
+                />
+              )}
             </div>
 
             <div>{participant && <EventNotepad eventId={eventId!} participant={participant} />}</div>
@@ -616,48 +637,78 @@ export default function Event() {
             </DialogDescription>
           </DialogHeader>
 
-          {isSigningBackIn ? <form onSubmit={handleSignBackIn} className="space-y-4">
+          {isSigningBackIn ? (
+            <form onSubmit={handleSignBackIn} className="space-y-4">
               <div>
                 <Label htmlFor="signin-name">Ihr Name *</Label>
-                <Input id="signin-name" required value={joinForm.name} onChange={e => setJoinForm({
-              ...joinForm,
-              name: e.target.value
-            })} placeholder="Geben Sie Ihren Namen ein" />
+                <Input 
+                  id="signin-name" 
+                  required 
+                  value={joinForm.name} 
+                  onChange={e => setJoinForm({
+                    ...joinForm,
+                    name: e.target.value
+                  })} 
+                  placeholder="Geben Sie Ihren Namen ein" 
+                />
               </div>
               <div>
                 <Label htmlFor="signin-passphrase">Passwort *</Label>
-                <Input id="signin-passphrase" type="password" required value={joinForm.passphrase} onChange={e => setJoinForm({
-              ...joinForm,
-              passphrase: e.target.value
-            })} placeholder="Ihr Passwort" />
+                <PasswordInput 
+                  id="signin-passphrase" 
+                  required 
+                  value={joinForm.passphrase} 
+                  onChange={e => setJoinForm({
+                    ...joinForm,
+                    passphrase: e.target.value
+                  })} 
+                  placeholder="Ihr Passwort" 
+                />
               </div>
               <Button type="submit" className="w-full">
                 Anmelden
               </Button>
-              <Button type="button" variant="ghost" className="w-full" onClick={() => {
-            setIsSigningBackIn(false);
-            setJoinForm({
-              ...joinForm,
-              name: "",
-              passphrase: ""
-            });
-          }}>
+              <Button 
+                type="button" 
+                variant="ghost" 
+                className="w-full" 
+                onClick={() => {
+                  setIsSigningBackIn(false);
+                  setJoinForm({
+                    ...joinForm,
+                    name: "",
+                    passphrase: ""
+                  });
+                  setPassphraseValid(false);
+                }}
+              >
                 Neu beitreten
               </Button>
-            </form> : <form onSubmit={handleJoin} className="space-y-4">
+            </form>
+          ) : (
+            <form onSubmit={handleJoin} className="space-y-4">
               <div>
                 <Label htmlFor="name">Ihr Name *</Label>
-                <Input id="name" required value={joinForm.name} onChange={e => setJoinForm({
-              ...joinForm,
-              name: e.target.value
-            })} placeholder="Geben Sie Ihren Namen ein" />
+                <Input 
+                  id="name" 
+                  required 
+                  value={joinForm.name} 
+                  onChange={e => setJoinForm({
+                    ...joinForm,
+                    name: e.target.value
+                  })} 
+                  placeholder="Geben Sie Ihren Namen ein" 
+                />
               </div>
               <div>
                 <Label htmlFor="role">Rolle *</Label>
-                <Select value={joinForm.role} onValueChange={(value: "host" | "speaker") => setJoinForm({
-              ...joinForm,
-              role: value
-            })}>
+                <Select 
+                  value={joinForm.role} 
+                  onValueChange={(value: "host" | "speaker") => setJoinForm({
+                    ...joinForm,
+                    role: value
+                  })}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -667,19 +718,30 @@ export default function Event() {
                   </SelectContent>
                 </Select>
               </div>
-              {joinForm.role === "host" && <div>
+              {joinForm.role === "host" && (
+                <div>
                   <Label htmlFor="password">Host-Passwort *</Label>
-                  <Input id="password" type="password" required value={joinForm.password} onChange={e => setJoinForm({
-              ...joinForm,
-              password: e.target.value
-            })} placeholder="Host-Passwort eingeben" />
-                </div>}
+                  <PasswordInput 
+                    id="password" 
+                    required 
+                    value={joinForm.password} 
+                    onChange={e => setJoinForm({
+                      ...joinForm,
+                      password: e.target.value
+                    })} 
+                    placeholder="Host-Passwort eingeben" 
+                  />
+                </div>
+              )}
               <div>
                 <Label htmlFor="gender">Geschlecht *</Label>
-                <Select value={joinForm.gender} onValueChange={(value: "male" | "flinta") => setJoinForm({
-              ...joinForm,
-              gender: value
-            })}>
+                <Select 
+                  value={joinForm.gender} 
+                  onValueChange={(value: "male" | "flinta") => setJoinForm({
+                    ...joinForm,
+                    gender: value
+                  })}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>
@@ -692,33 +754,47 @@ export default function Event() {
                   FLINTA: Frauen, Lesben, Inter, Nicht-binäre, Trans, Agender Personen
                 </p>
               </div>
-              <div>
-                <Label htmlFor="passphrase">Passwort (optional)</Label>
-                <Input id="passphrase" type="password" value={joinForm.passphrase} onChange={e => setJoinForm({
-              ...joinForm,
-              passphrase: e.target.value
-            })} placeholder="Zum Wiederanmelden" />
-                <p className="text-xs text-muted-foreground mt-1">
-                  Setzen Sie ein Passwort, um sich später wieder anmelden zu können
-                </p>
-              </div>
+              <PasswordWithConfirmation
+                id="passphrase"
+                label="Passwort (optional)"
+                confirmLabel="Passwort bestätigen"
+                value={joinForm.passphrase}
+                onChange={(value) => setJoinForm({ ...joinForm, passphrase: value })}
+                isValid={passphraseValid}
+                onValidChange={handlePassphraseValidChange}
+                placeholder="Zum Wiederanmelden"
+                confirmPlaceholder="Passwort wiederholen"
+                minLength={4}
+                maxLength={100}
+              />
+              <p className="text-xs text-muted-foreground -mt-2">
+                Setzen Sie ein Passwort, um sich später wieder anmelden zu können
+              </p>
               <Button type="submit" className="w-full">
                 Veranstaltung beitreten
               </Button>
-              <Button type="button" variant="ghost" className="w-full" onClick={() => {
-            setIsSigningBackIn(true);
-            setJoinForm({
-              name: "",
-              role: "speaker",
-              gender: "male",
-              password: "",
-              passphrase: ""
-            });
-          }}>
+              <Button 
+                type="button" 
+                variant="ghost" 
+                className="w-full" 
+                onClick={() => {
+                  setIsSigningBackIn(true);
+                  setJoinForm({
+                    name: "",
+                    role: "speaker",
+                    gender: "male",
+                    password: "",
+                    passphrase: ""
+                  });
+                  setPassphraseValid(false);
+                }}
+              >
                 Bereits registriert? Hier anmelden
               </Button>
-            </form>}
+            </form>
+          )}
         </DialogContent>
       </Dialog>
-    </div>;
+    </div>
+  );
 }

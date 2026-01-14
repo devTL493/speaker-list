@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -7,10 +7,13 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useToast } from "@/hooks/use-toast";
 import { Lock, UserPlus } from "lucide-react";
+import { PasswordInput } from "@/components/ui/password-input";
+import { PasswordWithConfirmation } from "@/components/ui/password-with-confirmation";
 
 export default function AdminLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordValid, setPasswordValid] = useState(false);
   const [loading, setLoading] = useState(false);
   const [adminExists, setAdminExists] = useState<boolean | null>(null);
   const navigate = useNavigate();
@@ -86,6 +89,16 @@ export default function AdminLogin() {
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (!passwordValid) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Bitte bestätigen Sie Ihr Passwort",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     setLoading(true);
 
     try {
@@ -137,6 +150,16 @@ export default function AdminLogin() {
 
   const handleRequestAccess = async (e: React.FormEvent) => {
     e.preventDefault();
+    
+    if (!passwordValid) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Bitte bestätigen Sie Ihr Passwort",
+        variant: "destructive",
+      });
+      return;
+    }
+    
     setLoading(true);
 
     try {
@@ -187,6 +210,10 @@ export default function AdminLogin() {
     }
   };
 
+  const handlePasswordValidChange = useCallback((valid: boolean) => {
+    setPasswordValid(valid);
+  }, []);
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-muted/20 to-background p-4">
       <Card className="w-full max-w-md">
@@ -232,9 +259,8 @@ export default function AdminLogin() {
                   <label htmlFor="login-password" className="text-sm font-medium">
                     Passwort
                   </label>
-                  <Input
+                  <PasswordInput
                     id="login-password"
-                    type="password"
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
@@ -265,21 +291,17 @@ export default function AdminLogin() {
                       disabled={loading}
                     />
                   </div>
-                  <div className="space-y-2">
-                    <label htmlFor="signup-password" className="text-sm font-medium">
-                      Passwort
-                    </label>
-                    <Input
-                      id="signup-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      disabled={loading}
-                    />
-                  </div>
-                  <Button type="submit" className="w-full" disabled={loading}>
+                  <PasswordWithConfirmation
+                    id="signup-password"
+                    value={password}
+                    onChange={setPassword}
+                    isValid={passwordValid}
+                    onValidChange={handlePasswordValidChange}
+                    required
+                    disabled={loading}
+                    minLength={6}
+                  />
+                  <Button type="submit" className="w-full" disabled={loading || !passwordValid}>
                     {loading ? "Registrieren..." : "Super Admin erstellen"}
                   </Button>
                 </form>
@@ -309,21 +331,17 @@ export default function AdminLogin() {
                       disabled={loading}
                     />
                   </div>
-                  <div className="space-y-2">
-                    <label htmlFor="request-password" className="text-sm font-medium">
-                      Passwort
-                    </label>
-                    <Input
-                      id="request-password"
-                      type="password"
-                      placeholder="••••••••"
-                      value={password}
-                      onChange={(e) => setPassword(e.target.value)}
-                      required
-                      disabled={loading}
-                    />
-                  </div>
-                  <Button type="submit" className="w-full" disabled={loading}>
+                  <PasswordWithConfirmation
+                    id="request-password"
+                    value={password}
+                    onChange={setPassword}
+                    isValid={passwordValid}
+                    onValidChange={handlePasswordValidChange}
+                    required
+                    disabled={loading}
+                    minLength={6}
+                  />
+                  <Button type="submit" className="w-full" disabled={loading || !passwordValid}>
                     {loading ? "Wird gesendet..." : "Zugang beantragen"}
                   </Button>
                 </form>
