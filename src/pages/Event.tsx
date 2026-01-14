@@ -17,7 +17,7 @@ import { ClockDisplay } from "@/components/ClockDisplay";
 import { DebateTimer } from "@/components/DebateTimer";
 import { SpeakerTimer } from "@/components/SpeakerTimer";
 import { PasswordInput } from "@/components/ui/password-input";
-import { PasswordWithConfirmation } from "@/components/ui/password-with-confirmation";
+
 import { Trash2 } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
@@ -54,7 +54,7 @@ export default function Event() {
   const [showJoinDialog, setShowJoinDialog] = useState(true);
   const [isSigningBackIn, setIsSigningBackIn] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
-  const [passphraseValid, setPassphraseValid] = useState(false);
+  
   const [joinForm, setJoinForm] = useState({
     name: "",
     role: "speaker" as "host" | "speaker",
@@ -309,9 +309,6 @@ export default function Event() {
     }
   };
 
-  const handlePassphraseValidChange = useCallback((valid: boolean) => {
-    setPassphraseValid(valid);
-  }, []);
 
   const handleJoin = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -329,15 +326,6 @@ export default function Event() {
     }
     
     const passphrase = joinForm.passphrase?.trim();
-    // Only validate passphrase if user entered one AND confirmation is required
-    if (passphrase && passphrase.length > 0 && !passphraseValid) {
-      toast({
-        title: "Validierungsfehler",
-        description: "Bitte bestätigen Sie Ihr Passwort",
-        variant: "destructive"
-      });
-      return;
-    }
     
     try {
       let participantId: string;
@@ -679,7 +667,6 @@ export default function Event() {
                     name: "",
                     passphrase: ""
                   });
-                  setPassphraseValid(false);
                 }}
               >
                 Neu beitreten
@@ -754,19 +741,16 @@ export default function Event() {
                   FLINTA: Frauen, Lesben, Inter, Nicht-binäre, Trans, Agender Personen
                 </p>
               </div>
-              <PasswordWithConfirmation
-                id="passphrase"
-                label="Passwort (optional)"
-                confirmLabel="Passwort bestätigen"
-                value={joinForm.passphrase}
-                onChange={(value) => setJoinForm({ ...joinForm, passphrase: value })}
-                isValid={passphraseValid}
-                onValidChange={handlePassphraseValidChange}
-                placeholder="Zum Wiederanmelden"
-                confirmPlaceholder="Passwort wiederholen"
-                minLength={4}
-                maxLength={100}
-              />
+                      <div className="space-y-2">
+                        <Label htmlFor="passphrase">Passwort (optional)</Label>
+                        <PasswordInput
+                          id="passphrase"
+                          value={joinForm.passphrase}
+                          onChange={(e) => setJoinForm({ ...joinForm, passphrase: e.target.value })}
+                          placeholder="Zum Wiederanmelden"
+                          maxLength={100}
+                        />
+                      </div>
               <p className="text-xs text-muted-foreground -mt-2">
                 Setzen Sie ein Passwort, um sich später wieder anmelden zu können
               </p>
@@ -786,7 +770,7 @@ export default function Event() {
                     password: "",
                     passphrase: ""
                   });
-                  setPassphraseValid(false);
+                  
                 }}
               >
                 Bereits registriert? Hier anmelden
