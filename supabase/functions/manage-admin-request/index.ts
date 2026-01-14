@@ -1,10 +1,66 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { Resend } from "https://esm.sh/resend@2.0.0";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
 };
+
+async function sendStatusNotification(userEmail: string, status: 'approved' | 'rejected') {
+  try {
+    const resendApiKey = Deno.env.get("RESEND_API_KEY");
+    if (!resendApiKey) {
+      console.log('RESEND_API_KEY not configured, skipping email notification');
+      return;
+    }
+
+    const resend = new Resend(resendApiKey);
+
+    if (status === 'approved') {
+      console.log(`Sending approval notification to ${userEmail}`);
+
+      const emailResponse = await resend.emails.send({
+        from: "Redeleitung <onboarding@resend.dev>",
+        to: [userEmail],
+        subject: "Admin-Zugang genehmigt",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1 style="color: #22c55e;">Admin-Zugang genehmigt! ✓</h1>
+            <p>Gute Nachrichten! Ihre Anfrage für Admin-Zugang wurde genehmigt.</p>
+            <p>Sie können sich jetzt im Admin-Dashboard anmelden und Veranstaltungen verwalten.</p>
+            <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
+            <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
+          </div>
+        `,
+      });
+
+      console.log("Approval notification sent:", emailResponse);
+    } else {
+      console.log(`Sending rejection notification to ${userEmail}`);
+
+      const emailResponse = await resend.emails.send({
+        from: "Redeleitung <onboarding@resend.dev>",
+        to: [userEmail],
+        subject: "Admin-Anfrage abgelehnt",
+        html: `
+          <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
+            <h1 style="color: #ef4444;">Admin-Anfrage abgelehnt</h1>
+            <p>Leider wurde Ihre Anfrage für Admin-Zugang abgelehnt.</p>
+            <p>Wenn Sie glauben, dass dies ein Fehler ist, wenden Sie sich bitte an den Administrator.</p>
+            <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
+            <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
+          </div>
+        `,
+      });
+
+      console.log("Rejection notification sent:", emailResponse);
+    }
+  } catch (emailError) {
+    console.error('Failed to send email notification:', emailError);
+    // Don't throw - email failure shouldn't block the action
+  }
+}
 
 serve(async (req) => {
   if (req.method === 'OPTIONS') {
@@ -83,6 +139,10 @@ serve(async (req) => {
       );
     }
 
+    // Get the target user's email for notification
+    const { data: targetUserData } = await supabaseAdmin.auth.admin.getUserById(requestUserId);
+    const targetUserEmail = targetUserData?.user?.email;
+
     if (action === 'approve') {
       // Approve the request
       const { error: updateError } = await supabaseAdmin
@@ -101,11 +161,19 @@ serve(async (req) => {
 
       console.log('Admin request approved:', requestUserId, 'by:', user.id);
 
+      // Send email notification (non-blocking)
+      if (targetUserEmail) {
+        await sendStatusNotification(targetUserEmail, 'approved');
+      }
+
       return new Response(
         JSON.stringify({ success: true, message: 'Admin request approved' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' }, status: 200 }
       );
     } else {
+      // Store email before deletion for notification
+      const emailToNotify = targetUserEmail;
+
       // Reject the request - delete the role and optionally the user
       const { error: deleteRoleError } = await supabaseAdmin
         .from('user_roles')
@@ -126,6 +194,11 @@ serve(async (req) => {
       }
 
       console.log('Admin request rejected:', requestUserId, 'by:', user.id);
+
+      // Send email notification (non-blocking)
+      if (emailToNotify) {
+        await sendStatusNotification(emailToNotify, 'rejected');
+      }
 
       return new Response(
         JSON.stringify({ success: true, message: 'Admin request rejected' }),
