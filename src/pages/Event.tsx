@@ -742,7 +742,7 @@ export default function Event() {
                 </p>
               </div>
                       <div className="space-y-2">
-                        <Label htmlFor="passphrase">Passwort (optional)</Label>
+                        <Label htmlFor="passphrase">Passwort</Label>
                         <PasswordInput
                           id="passphrase"
                           value={joinForm.passphrase}
