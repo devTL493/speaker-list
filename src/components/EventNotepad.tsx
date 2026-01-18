@@ -8,17 +8,20 @@ import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
 import { FloatingToolbar } from "./FloatingToolbar";
+
 type Participant = {
   id: string;
   name: string;
   role: "host" | "speaker";
   gender: "male" | "flinta";
 };
+
 interface EventNotepadProps {
   eventId: string;
   participant: Participant | null;
   className?: string;
 }
+
 export function EventNotepad({
   eventId,
   participant,
@@ -28,6 +31,16 @@ export function EventNotepad({
   const [isSaving, setIsSaving] = useState(false);
   const [lastSaved, setLastSaved] = useState<Date | null>(null);
   const [initialContent, setInitialContent] = useState("");
+
+  // Get session token from localStorage
+  const getSessionToken = useCallback(() => {
+    const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+    if (storedParticipant) {
+      const parsed = JSON.parse(storedParticipant);
+      return parsed.session_token;
+    }
+    return null;
+  }, [eventId]);
 
   const editor = useEditor({
     extensions: [
@@ -46,33 +59,40 @@ export function EventNotepad({
     },
   });
 
-  // Fetch notes on mount
+  // Fetch notes on mount using secure RPC function
   useEffect(() => {
     if (!participant) return;
+    
     const fetchNotes = async () => {
-      const { data, error } = await supabase
-        .from("participant_notes")
-        .select("*")
-        .eq("participant_id", participant.id)
-        .eq("event_id", eventId)
-        .maybeSingle();
+      const sessionToken = getSessionToken();
+      if (!sessionToken) {
+        console.error("No session token found");
+        return;
+      }
+
+      const { data, error } = await supabase.rpc("get_my_notes", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
       
       if (error) {
         console.error("Error fetching notes:", error);
         return;
       }
       
-      if (data) {
-        const content = data.content || "";
+      if (data && data.length > 0) {
+        const noteData = data[0];
+        const content = noteData.content || "";
         setInitialContent(content);
         if (editor) {
           editor.commands.setContent(content);
         }
-        setLastSaved(new Date(data.updated_at));
+        setLastSaved(new Date(noteData.updated_at));
       }
     };
+    
     fetchNotes();
-  }, [eventId, participant]);
+  }, [eventId, participant, getSessionToken]);
 
   // Update editor when initialContent changes
   useEffect(() => {
@@ -81,37 +101,26 @@ export function EventNotepad({
     }
   }, [editor, initialContent]);
 
-  // Debounced save function
+  // Debounced save function using secure RPC
   const saveNotes = useCallback(
     debounce(async (newContent: string) => {
       if (!participant) return;
+      
+      const sessionToken = getSessionToken();
+      if (!sessionToken) {
+        console.error("No session token found");
+        return;
+      }
+      
       setIsSaving(true);
       try {
-        const { data: existing } = await supabase
-          .from("participant_notes")
-          .select("id")
-          .eq("participant_id", participant.id)
-          .eq("event_id", eventId)
-          .maybeSingle();
+        const { error } = await supabase.rpc("save_my_notes", {
+          p_event_id: eventId,
+          p_session_token: sessionToken,
+          p_content: newContent,
+        });
         
-        if (existing) {
-          // Update existing note
-          const { error } = await supabase
-            .from("participant_notes")
-            .update({ content: newContent })
-            .eq("id", existing.id);
-          if (error) throw error;
-        } else {
-          // Insert new note
-          const { error } = await supabase
-            .from("participant_notes")
-            .insert({
-              participant_id: participant.id,
-              event_id: eventId,
-              content: newContent,
-            });
-          if (error) throw error;
-        }
+        if (error) throw error;
         setLastSaved(new Date());
       } catch (error: any) {
         console.error("Error saving notes:", error);
@@ -124,8 +133,9 @@ export function EventNotepad({
         setIsSaving(false);
       }
     }, 500),
-    [eventId, participant, toast]
+    [eventId, participant, toast, getSessionToken]
   );
+
   if (!participant || !editor) return null;
 
   return (
