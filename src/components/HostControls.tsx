@@ -284,7 +284,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
 
       // Reorder if in doppel mode
       if (speakingMode === "doppel") {
-        await supabase.rpc("reorder_queue", { p_event_id: eventId });
+        await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
       }
 
       toast({

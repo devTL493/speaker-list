@@ -569,6 +569,14 @@ export type Database = {
         }
         Returns: undefined
       }
+      get_my_notes: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: {
+          content: string
+          id: string
+          updated_at: string
+        }[]
+      }
       has_approved_role: {
         Args: {
           _role: Database["public"]["Enums"]["app_role"]
@@ -602,9 +610,16 @@ export type Database = {
         }
         Returns: Json
       }
-      reorder_queue: { Args: { p_event_id: string }; Returns: undefined }
+      reorder_queue: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
       reset_event_timers: {
         Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
+      save_my_notes: {
+        Args: { p_content: string; p_event_id: string; p_session_token: string }
         Returns: undefined
       }
       update_debate_timer_state: {

@@ -617,7 +617,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       console.log("SpeakerQueue: Successfully deleted from queue");
       
       console.log("SpeakerQueue: Reordering queue");
-      await supabase.rpc("reorder_queue", { p_event_id: eventId });
+      await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
       console.log("SpeakerQueue: Successfully reordered queue");
 
       // Force immediate refetch to ensure UI is in sync
@@ -705,7 +705,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       console.log("SpeakerQueue: Successfully deleted from queue");
       
-      await supabase.rpc("reorder_queue", { p_event_id: eventId });
+      await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
       console.log("SpeakerQueue: Successfully reordered queue");
       
       // Force refetch to ensure UI is in sync
@@ -742,7 +742,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   };
 
   const handleReorderByMode = async () => {
-    await supabase.rpc("reorder_queue", { p_event_id: eventId });
+    const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+    const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+    
+    await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
 
     toast({
       title: "Redeliste neu sortiert",
@@ -838,7 +841,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       if (deleteError) throw deleteError;
 
       // Trigger reorder
-      await supabase.rpc("reorder_queue", { p_event_id: eventId });
+      await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
 
       toast({
         title: "Redewunsch akzeptiert",
