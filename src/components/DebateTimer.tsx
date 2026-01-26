@@ -68,7 +68,7 @@ export const DebateTimer = ({
   useEffect(() => {
     const fetchTimerState = async () => {
       const { data, error } = await supabase
-        .from("events")
+        .from("events_public")
         .select("actual_debate_start_time, debate_paused, debate_accumulated_pause, debate_pause_time")
         .eq("id", eventId)
         .maybeSingle();

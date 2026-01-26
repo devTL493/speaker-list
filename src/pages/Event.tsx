@@ -68,7 +68,7 @@ export default function Event() {
     
     console.log("Event.tsx: Fetching event data...");
     
-    const { data, error } = await supabase.from("events").select("*").eq("id", eventId).single();
+    const { data, error } = await supabase.from("events_public").select("*").eq("id", eventId).single();
     
     if (error) {
       console.error("Event.tsx: Error fetching event:", error);
@@ -244,7 +244,7 @@ export default function Event() {
       }
 
       const { data: currentEvent } = await supabase
-        .from("events")
+        .from("events_public")
         .select("debate_pause_time, debate_accumulated_pause")
         .eq("id", eventId!)
         .single();

@@ -70,7 +70,7 @@ export default function AdminDashboard() {
   const fetchEvents = async () => {
     setLoading(true);
     const { data, error } = await supabase
-      .from("events")
+      .from("events_public")
       .select("*")
       .order("created_at", { ascending: false });
 

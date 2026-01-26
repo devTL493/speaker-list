@@ -471,12 +471,11 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       if (error) throw error;
 
-      // Atomically set actual_debate_start_time only if it's NULL (prevents race conditions)
-      await supabase
-        .from("events")
-        .update({ actual_debate_start_time: new Date().toISOString() })
-        .eq("id", eventId)
-        .is("actual_debate_start_time", null);
+      // Atomically set actual_debate_start_time only if it's NULL using secure RPC
+      await supabase.rpc("start_debate_timer", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
       
       console.log("First speaker started, actual_debate_start_time should now be set");
 
