@@ -486,7 +486,11 @@ export type Database = {
     Views: {
       events_public: {
         Row: {
+          actual_debate_start_time: string | null
           created_at: string | null
+          debate_accumulated_pause: number | null
+          debate_pause_time: string | null
+          debate_paused: boolean | null
           debate_started_at: string | null
           description: string | null
           id: string | null
@@ -499,7 +503,11 @@ export type Database = {
           warning_threshold_seconds: number | null
         }
         Insert: {
+          actual_debate_start_time?: string | null
           created_at?: string | null
+          debate_accumulated_pause?: number | null
+          debate_pause_time?: string | null
+          debate_paused?: boolean | null
           debate_started_at?: string | null
           description?: string | null
           id?: string | null
@@ -512,7 +520,11 @@ export type Database = {
           warning_threshold_seconds?: number | null
         }
         Update: {
+          actual_debate_start_time?: string | null
           created_at?: string | null
+          debate_accumulated_pause?: number | null
+          debate_pause_time?: string | null
+          debate_paused?: boolean | null
           debate_started_at?: string | null
           description?: string | null
           id?: string | null
@@ -620,6 +632,10 @@ export type Database = {
       }
       save_my_notes: {
         Args: { p_content: string; p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
+      start_debate_timer: {
+        Args: { p_event_id: string; p_session_token: string }
         Returns: undefined
       }
       update_debate_timer_state: {
