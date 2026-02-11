@@ -1,18 +1,18 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useToast } from "@/hooks/use-toast";
-import { Lock } from "lucide-react";
+import { Lock, AlertTriangle } from "lucide-react";
 import { PasswordWithConfirmation } from "@/components/ui/password-with-confirmation";
-import { useCallback } from "react";
 
 export default function AdminResetPassword() {
   const [password, setPassword] = useState("");
   const [passwordValid, setPasswordValid] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recoveryReady, setRecoveryReady] = useState(false);
+  const [timeoutReached, setTimeoutReached] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -23,14 +23,25 @@ export default function AdminResetPassword() {
       }
     });
 
-    // Also check if we already have a session (user clicked the link)
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        setRecoveryReady(true);
-      }
-    });
+    // Only treat as recovery if URL hash contains type=recovery
+    const hash = window.location.hash;
+    if (hash.includes("type=recovery")) {
+      supabase.auth.getSession().then(({ data: { session } }) => {
+        if (session) {
+          setRecoveryReady(true);
+        }
+      });
+    }
 
-    return () => subscription.unsubscribe();
+    // Timeout after 10 seconds
+    const timer = setTimeout(() => {
+      setTimeoutReached(true);
+    }, 10000);
+
+    return () => {
+      subscription.unsubscribe();
+      clearTimeout(timer);
+    };
   }, []);
 
   const handlePasswordValidChange = useCallback((valid: boolean) => {
@@ -65,6 +76,27 @@ export default function AdminResetPassword() {
   };
 
   if (!recoveryReady) {
+    if (timeoutReached) {
+      return (
+        <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-muted/20 to-background p-4">
+          <Card className="w-full max-w-md">
+            <CardHeader className="text-center">
+              <AlertTriangle className="h-12 w-12 text-destructive mx-auto mb-4" />
+              <CardTitle>Link ungültig oder abgelaufen</CardTitle>
+              <CardDescription>
+                Der Reset-Link ist ungültig oder bereits abgelaufen. Bitte fordern Sie einen neuen Link an.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-2">
+              <Button onClick={() => navigate("/admin")} className="w-full">
+                Zurück zum Login
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      );
+    }
+
     return (
       <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-muted/20 to-background p-4">
         <Card className="w-full max-w-md">
@@ -107,6 +139,13 @@ export default function AdminResetPassword() {
             <Button type="submit" className="w-full" disabled={loading || !passwordValid}>
               {loading ? "Wird gespeichert..." : "Passwort ändern"}
             </Button>
+            <button
+              type="button"
+              className="w-full text-sm text-muted-foreground hover:text-primary transition-colors"
+              onClick={() => navigate("/admin")}
+            >
+              Zurück zum Login
+            </button>
           </form>
         </CardContent>
       </Card>
