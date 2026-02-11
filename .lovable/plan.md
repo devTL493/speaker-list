@@ -1,77 +1,77 @@
 
 
-# Fix: Admin Password Reset Flow
+# Fix: Password Reset Redirect to Correct Domain
 
-## Problems Identified
+## Problem
 
-### 1. Stuck "Loading" State with No Escape
-When a user lands on `/admin/reset-password`, the page shows "Link wird überprüft..." indefinitely if:
-- The recovery token in the URL hash is invalid or expired
-- The `PASSWORD_RECOVERY` event never fires
-- The user navigates to this page directly without a valid link
+The password reset email link currently goes through the authentication verify endpoint, which redirects users. Two issues:
 
-There is no timeout, no error message, and no way to go back.
+1. **The redirect URL from the email points to the Lovable preview domain** (`68e44b8d-...lovableproject.com`) rather than the actual standalone website the end-users will use
+2. **The redirect URL may not be in the allowed list**, causing the system to show a default login page instead of your app's reset password page
 
-### 2. Overly Broad Session Check
-The current code treats ANY existing session as a valid recovery session:
-```typescript
-supabase.auth.getSession().then(({ data: { session } }) => {
-  if (session) setRecoveryReady(true);  // Too broad!
-});
+## Root Cause
+
+In `AdminLogin.tsx`, the redirect is set as:
 ```
-This means if someone is already logged in and visits `/admin/reset-password`, they'll see the password change form even though they aren't in a recovery flow.
+redirectTo: window.location.origin + '/admin/reset-password'
+```
 
-### 3. Redirect URL Hardcoded to Current Origin
-The `redirectTo` in `AdminLogin.tsx` uses `window.location.origin`, which in the preview environment gives `https://68e44b8d-...lovableproject.com`. When the app is published to a custom domain like `speaker-list.lovable.app`, recovery emails requested from one domain will redirect to a different domain. This is a minor concern but worth noting.
+This captures whatever domain the admin happens to be on when they request the reset -- which during development is the Lovable preview URL, not the production domain.
 
----
+## Solution
 
-## Proposed Fixes
+### Step 1: Configure Allowed Redirect URLs
 
-### Fix 1: Add timeout and back-to-login link on AdminResetPassword
+The project's authentication system needs to know which URLs are allowed for redirects. This requires adding your production domain to the allowed redirect URL list via the backend configuration.
 
-**File: `src/pages/AdminResetPassword.tsx`**
+Once you publish and connect a custom domain (e.g., `yourdomain.com`), we need to ensure `https://yourdomain.com/admin/reset-password` is in the allowed redirect URLs.
 
-- Add a timeout (e.g. 10 seconds) after which the loading state changes to an error message: "Der Link ist ungultig oder abgelaufen."
-- Add a "Zuruck zum Login" link/button so the user can navigate back to `/admin`
-- Track whether the `PASSWORD_RECOVERY` event specifically fired (not just any session)
+### Step 2: Update the Redirect URL Logic
 
-### Fix 2: Properly detect recovery session vs normal session
+Update `AdminLogin.tsx` to always use the correct production URL rather than `window.location.origin`. Two approaches:
 
-Instead of treating any session as recovery-ready, check if the URL hash contains recovery parameters or if the auth event is specifically `PASSWORD_RECOVERY`:
+**Option A (Recommended):** Use `window.location.origin` but ensure the allowed redirect URLs include all valid domains (preview + production). This way it works in both environments automatically.
 
-- Listen for `PASSWORD_RECOVERY` event (already done)
-- For the `getSession()` fallback, check the URL hash for `type=recovery` before enabling the form
-- This prevents already-logged-in users from accidentally resetting their password
+**Option B:** Hardcode the production domain or use an environment variable. This is less flexible but guarantees the correct domain.
 
-### Fix 3: Use published URL when available
+Since `window.location.origin` actually works correctly (it captures the current domain), the real fix is ensuring the **allowed redirect URLs** in the auth configuration include your app's domain.
 
-Update `AdminLogin.tsx` to prefer the published URL for the redirect, falling back to `window.location.origin`. This ensures the recovery email always links to the correct domain.
+### Step 3: What Needs to Change
 
----
+**No code changes are needed** -- the current `window.location.origin` approach is correct. The issue is configuration:
 
-## Technical Changes
+1. **Publish the project** to get a stable URL (e.g., `yourapp.lovable.app` or a custom domain)
+2. **Add the published URL** to the allowed redirect URLs in the auth configuration
 
-### `src/pages/AdminResetPassword.tsx`
+For immediate testing in the preview environment, the preview URL (`https://68e44b8d-...lovableproject.com`) should already work since Lovable Cloud automatically allows it.
 
-1. Add a `timeoutReached` state with a 10-second timer
-2. When timeout is reached and `recoveryReady` is still false, show an error card with:
-   - "Der Reset-Link ist ungultig oder abgelaufen."
-   - A button to go back to `/admin`
-   - A button to request a new reset link
-3. Replace the `getSession()` check: only set `recoveryReady` if the URL hash contains `type=recovery`
-4. Add a "Zuruck zum Login" link on the password reset form as well
+### Step 4: Verify the Email Template
 
-### `src/pages/AdminLogin.tsx`
+The recovery email is sent through Lovable Cloud's email hook system. The link in the email goes to:
+```
+https://[supabase-url]/auth/v1/verify?token=...&type=recovery&redirect_to=https://[your-domain]/admin/reset-password
+```
 
-No functional changes needed -- the dialog and API call work correctly. Optionally, pre-fill the reset email from the login email field for better UX.
+After verification, the system appends the access token to the redirect URL hash, and the `AdminResetPassword.tsx` page picks it up via `onAuthStateChange` listening for the `PASSWORD_RECOVERY` event.
 
----
+## Action Items
 
-## Summary of Changes
+| Action | Who | Status |
+|--------|-----|--------|
+| Publish the project to get a stable URL | You | Needed |
+| Connect a custom domain (optional) | You | Optional |
+| Auth redirect URLs are auto-configured by Lovable Cloud | Automatic | Should work |
+| Test the full flow on the published URL | You | After publishing |
 
-| File | Change |
-|------|--------|
-| `src/pages/AdminResetPassword.tsx` | Add timeout, error state, back-to-login link, fix session detection |
-| `src/pages/AdminLogin.tsx` | Pre-fill reset email from login email field (minor UX improvement) |
+## Important Note
+
+The "lovable-login page" you're seeing is likely Lovable Cloud's default auth redirect page that appears when the redirect URL isn't properly matched. Once the project is **published** and accessed from its published URL (not the preview), the flow should work correctly because:
+
+1. `window.location.origin` will capture the published domain
+2. Lovable Cloud auto-allows published project URLs for auth redirects
+3. The `/admin/reset-password` route and page are already correctly implemented
+
+## Summary
+
+No code changes needed. The fix is operational: **publish the project** so the auth system recognizes the domain as allowed for redirects. The current code with `window.location.origin` is the correct approach.
 
