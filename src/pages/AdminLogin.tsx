@@ -18,7 +18,7 @@ export default function AdminLogin() {
   const [loading, setLoading] = useState(false);
   const [adminExists, setAdminExists] = useState<boolean | null>(null);
   const [showForgotPassword, setShowForgotPassword] = useState(false);
-  const [resetEmail, setResetEmail] = useState("");
+  const [resetEmail, setResetEmail] = useState(email);
   const [resetLoading, setResetLoading] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
@@ -304,7 +304,7 @@ export default function AdminLogin() {
                 <button
                   type="button"
                   className="w-full text-sm text-muted-foreground hover:text-primary transition-colors"
-                  onClick={() => setShowForgotPassword(true)}
+                  onClick={() => { setResetEmail(email); setShowForgotPassword(true); }}
                 >
                   Passwort vergessen?
                 </button>
