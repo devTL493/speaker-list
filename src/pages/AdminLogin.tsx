@@ -9,6 +9,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Lock, UserPlus } from "lucide-react";
 import { PasswordInput } from "@/components/ui/password-input";
 import { PasswordWithConfirmation } from "@/components/ui/password-with-confirmation";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 
 export default function AdminLogin() {
   const [email, setEmail] = useState("");
@@ -16,6 +17,9 @@ export default function AdminLogin() {
   const [passwordValid, setPasswordValid] = useState(false);
   const [loading, setLoading] = useState(false);
   const [adminExists, setAdminExists] = useState<boolean | null>(null);
+  const [showForgotPassword, setShowForgotPassword] = useState(false);
+  const [resetEmail, setResetEmail] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
 
@@ -214,6 +218,32 @@ export default function AdminLogin() {
     setPasswordValid(valid);
   }, []);
 
+  const handleForgotPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetEmail) return;
+    setResetLoading(true);
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
+        redirectTo: window.location.origin + '/admin/reset-password',
+      });
+      if (error) throw error;
+      toast({
+        title: "E-Mail gesendet",
+        description: "Überprüfen Sie Ihren Posteingang für den Reset-Link",
+      });
+      setShowForgotPassword(false);
+      setResetEmail("");
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message,
+        variant: "destructive",
+      });
+    } finally {
+      setResetLoading(false);
+    }
+  };
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-background via-muted/20 to-background p-4">
       <Card className="w-full max-w-md">
@@ -271,6 +301,13 @@ export default function AdminLogin() {
                 <Button type="submit" className="w-full" disabled={loading}>
                   {loading ? "Anmelden..." : "Anmelden"}
                 </Button>
+                <button
+                  type="button"
+                  className="w-full text-sm text-muted-foreground hover:text-primary transition-colors"
+                  onClick={() => setShowForgotPassword(true)}
+                >
+                  Passwort vergessen?
+                </button>
               </form>
             </TabsContent>
             
@@ -350,6 +387,41 @@ export default function AdminLogin() {
           </Tabs>
         </CardContent>
       </Card>
+
+      <Dialog open={showForgotPassword} onOpenChange={setShowForgotPassword}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Passwort zurücksetzen</DialogTitle>
+            <DialogDescription>
+              Geben Sie Ihre E-Mail-Adresse ein, um einen Reset-Link zu erhalten
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleForgotPassword} className="space-y-4">
+            <div className="space-y-2">
+              <label htmlFor="reset-email" className="text-sm font-medium">
+                E-Mail
+              </label>
+              <Input
+                id="reset-email"
+                type="email"
+                placeholder="admin@example.com"
+                value={resetEmail}
+                onChange={(e) => setResetEmail(e.target.value)}
+                required
+                disabled={resetLoading}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setShowForgotPassword(false)} className="flex-1">
+                Abbrechen
+              </Button>
+              <Button type="submit" className="flex-1" disabled={resetLoading || !resetEmail}>
+                {resetLoading ? "Wird gesendet..." : "Link senden"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

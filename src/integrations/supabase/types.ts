@@ -630,6 +630,15 @@ export type Database = {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined
       }
+      reset_participant_passphrase: {
+        Args: {
+          p_event_id: string
+          p_new_passphrase: string
+          p_participant_id: string
+          p_session_token: string
+        }
+        Returns: undefined
+      }
       save_my_notes: {
         Args: { p_content: string; p_event_id: string; p_session_token: string }
         Returns: undefined

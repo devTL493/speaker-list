@@ -10,8 +10,9 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { UserPlus, UserCheck, UserX, Trash2 } from "lucide-react";
+import { UserPlus, UserCheck, UserX, Trash2, KeyRound } from "lucide-react";
 import { TimerConfiguration } from "./TimerConfiguration";
+import { PasswordInput } from "@/components/ui/password-input";
 
 type Props = {
   eventId: string;
@@ -65,6 +66,9 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
   const [requests, setRequests] = useState<SpeakingRequest[]>([]);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [deleteConfirmDialog, setDeleteConfirmDialog] = useState<{ id: string; name: string } | null>(null);
+  const [resetPassphraseDialog, setResetPassphraseDialog] = useState<{ id: string; name: string } | null>(null);
+  const [newPassphrase, setNewPassphrase] = useState("");
+  const [resetLoading, setResetLoading] = useState(false);
   const [newSpeaker, setNewSpeaker] = useState({
     name: "",
     gender: "flinta" as "male" | "flinta",
@@ -463,6 +467,48 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
     }
   };
 
+  const handleResetPassphrase = async (participantId: string) => {
+    if (newPassphrase.length < 4) {
+      toast({
+        title: "Validierungsfehler",
+        description: "Passwort muss mindestens 4 Zeichen lang sein",
+        variant: "destructive",
+      });
+      return;
+    }
+
+    setResetLoading(true);
+    try {
+      const storedParticipant = localStorage.getItem(`participant_${eventId}`);
+      const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
+
+      if (!sessionToken) throw new Error("Host authentication required");
+
+      const { error } = await supabase.rpc("reset_participant_passphrase", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_participant_id: participantId,
+        p_new_passphrase: newPassphrase,
+      });
+
+      if (error) throw error;
+
+      toast({
+        title: "Passwort zurückgesetzt",
+        description: `Passwort für ${resetPassphraseDialog?.name} wurde geändert`,
+      });
+      setResetPassphraseDialog(null);
+      setNewPassphrase("");
+    } catch (error: any) {
+      toast({
+        title: "Fehler",
+        description: error.message || "Konnte Passwort nicht zurücksetzen",
+        variant: "destructive",
+      });
+    } finally {
+      setResetLoading(false);
+    }
+  };
 
   return (
     <Card>
@@ -505,7 +551,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
                     {participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                   </Badge>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-1">
                   <Button 
                     size="sm" 
                     variant="ghost" 
@@ -513,6 +559,18 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
                     onClick={() => handleAddToQueue(participant.id)}
                   >
                     <UserPlus className="h-4 w-4" />
+                  </Button>
+                  <Button 
+                    size="sm" 
+                    variant="ghost" 
+                    className="h-8 w-8 p-0"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setResetPassphraseDialog({ id: participant.id, name: participant.name });
+                    }}
+                    title="Passwort zurücksetzen"
+                  >
+                    <KeyRound className="h-4 w-4" />
                   </Button>
                   <Button 
                     size="sm" 
@@ -614,6 +672,49 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <Dialog open={!!resetPassphraseDialog} onOpenChange={(open) => {
+        if (!open) {
+          setResetPassphraseDialog(null);
+          setNewPassphrase("");
+        }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Passwort zurücksetzen</DialogTitle>
+            <DialogDescription>
+              Neues Passwort für <strong>{resetPassphraseDialog?.name}</strong> festlegen
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={(e) => {
+            e.preventDefault();
+            if (resetPassphraseDialog) handleResetPassphrase(resetPassphraseDialog.id);
+          }} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="new-passphrase">Neues Passwort (mind. 4 Zeichen)</Label>
+              <PasswordInput
+                id="new-passphrase"
+                value={newPassphrase}
+                onChange={(e) => setNewPassphrase(e.target.value)}
+                placeholder="Neues Passwort"
+                required
+                disabled={resetLoading}
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => {
+                setResetPassphraseDialog(null);
+                setNewPassphrase("");
+              }} className="flex-1">
+                Abbrechen
+              </Button>
+              <Button type="submit" className="flex-1" disabled={resetLoading || newPassphrase.length < 4}>
+                {resetLoading ? "Wird gespeichert..." : "Zurücksetzen"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
     </Card>
   );
 }
