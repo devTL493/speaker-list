@@ -1,126 +1,77 @@
 
 
-# Password Recovery Implementation
+# Fix: Admin Password Reset Flow
 
-## Context
+## Problems Identified
 
-The project has **two separate authentication systems**, each needing a different recovery approach:
+### 1. Stuck "Loading" State with No Escape
+When a user lands on `/admin/reset-password`, the page shows "Link wird überprüft..." indefinitely if:
+- The recovery token in the URL hash is invalid or expired
+- The `PASSWORD_RECOVERY` event never fires
+- The user navigates to this page directly without a valid link
 
-| System | Auth Method | Recovery Approach |
-|--------|------------|-------------------|
-| Admin login (`/admin`) | Supabase Auth (email + password) | Standard email-based password reset |
-| Event participants (`/event/:id`) | Custom passphrase (bcrypt hash, no email) | Host can reset a participant's passphrase |
+There is no timeout, no error message, and no way to go back.
 
----
-
-## Part 1: Admin Password Reset (Email-Based)
-
-### Flow
-
-1. User clicks "Passwort vergessen?" on the admin login page
-2. User enters their email address
-3. System sends a password reset email via Supabase Auth
-4. User clicks the link in the email, which redirects to `/admin/reset-password`
-5. User enters and confirms a new password
-6. User is redirected to admin login
-
-### Changes
-
-**1. Update `src/pages/AdminLogin.tsx`**
-- Add a "Passwort vergessen?" link below the login button
-- Add a dialog/form state for entering the reset email
-- Call `supabase.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin + '/admin/reset-password' })`
-
-**2. Create `src/pages/AdminResetPassword.tsx`**
-- New page at route `/admin/reset-password`
-- Listens for `PASSWORD_RECOVERY` event via `supabase.auth.onAuthStateChange`
-- Shows a form with `PasswordWithConfirmation` component (reusing existing component)
-- Calls `supabase.auth.updateUser({ password })` to set the new password
-- Redirects to `/admin` on success
-
-**3. Update `src/App.tsx`**
-- Add route: `/admin/reset-password` pointing to `AdminResetPassword`
-
----
-
-## Part 2: Event Participant Passphrase Reset (Host Action)
-
-Since event participants authenticate with a name + passphrase (no email), traditional password recovery is impossible. Instead, a **host can reset any participant's passphrase**.
-
-### Flow
-
-1. Host sees a "reset passphrase" option next to each participant in the host controls
-2. Host clicks it, enters a new passphrase for that participant
-3. The database function updates the participant's passphrase hash
-4. The participant can now sign back in with their name + the new passphrase
-
-### Changes
-
-**1. Create database function `reset_participant_passphrase`**
-- Parameters: `p_event_id`, `p_session_token`, `p_participant_id`, `p_new_passphrase`
-- Verifies the caller is a host via `verify_host_by_token`
-- Updates the `passphrase_hash` on the target participant
-- Requires the new passphrase to be at least 4 characters
-
-**2. Update `src/components/HostControls.tsx`**
-- Add a "Passwort zurücksetzen" button/dialog per participant
-- Shows a small form to enter a new passphrase
-- Calls the `reset_participant_passphrase` RPC
-
----
-
-## Technical Details
-
-### Database Migration
-
-```sql
-CREATE OR REPLACE FUNCTION public.reset_participant_passphrase(
-  p_event_id uuid,
-  p_session_token text,
-  p_participant_id uuid,
-  p_new_passphrase text
-)
-RETURNS void
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = public, extensions
-AS $$
-BEGIN
-  -- Verify caller is a host
-  IF NOT verify_host_by_token(p_session_token, p_event_id) THEN
-    RAISE EXCEPTION 'Only hosts can reset passphrases';
-  END IF;
-
-  -- Validate passphrase
-  IF p_new_passphrase IS NULL OR length(trim(p_new_passphrase)) < 4 THEN
-    RAISE EXCEPTION 'Passphrase must be at least 4 characters';
-  END IF;
-
-  -- Verify participant exists in this event
-  IF NOT EXISTS (
-    SELECT 1 FROM participants
-    WHERE id = p_participant_id AND event_id = p_event_id
-  ) THEN
-    RAISE EXCEPTION 'Participant not found in this event';
-  END IF;
-
-  -- Update passphrase hash
-  UPDATE participants
-  SET passphrase_hash = crypt(p_new_passphrase, gen_salt('bf', 10))
-  WHERE id = p_participant_id AND event_id = p_event_id;
-END;
-$$;
+### 2. Overly Broad Session Check
+The current code treats ANY existing session as a valid recovery session:
+```typescript
+supabase.auth.getSession().then(({ data: { session } }) => {
+  if (session) setRecoveryReady(true);  // Too broad!
+});
 ```
+This means if someone is already logged in and visits `/admin/reset-password`, they'll see the password change form even though they aren't in a recovery flow.
 
-### New Files
-- `src/pages/AdminResetPassword.tsx` - Password reset page for admins
+### 3. Redirect URL Hardcoded to Current Origin
+The `redirectTo` in `AdminLogin.tsx` uses `window.location.origin`, which in the preview environment gives `https://68e44b8d-...lovableproject.com`. When the app is published to a custom domain like `speaker-list.lovable.app`, recovery emails requested from one domain will redirect to a different domain. This is a minor concern but worth noting.
 
-### Modified Files
-- `src/pages/AdminLogin.tsx` - Add "Passwort vergessen?" link + reset email form
-- `src/App.tsx` - Add `/admin/reset-password` route
-- `src/components/HostControls.tsx` - Add participant passphrase reset UI
+---
 
-### No Additional Secrets Required
-- `RESEND_API_KEY` is already configured
-- Supabase Auth handles password reset emails natively (no edge function needed)
+## Proposed Fixes
+
+### Fix 1: Add timeout and back-to-login link on AdminResetPassword
+
+**File: `src/pages/AdminResetPassword.tsx`**
+
+- Add a timeout (e.g. 10 seconds) after which the loading state changes to an error message: "Der Link ist ungultig oder abgelaufen."
+- Add a "Zuruck zum Login" link/button so the user can navigate back to `/admin`
+- Track whether the `PASSWORD_RECOVERY` event specifically fired (not just any session)
+
+### Fix 2: Properly detect recovery session vs normal session
+
+Instead of treating any session as recovery-ready, check if the URL hash contains recovery parameters or if the auth event is specifically `PASSWORD_RECOVERY`:
+
+- Listen for `PASSWORD_RECOVERY` event (already done)
+- For the `getSession()` fallback, check the URL hash for `type=recovery` before enabling the form
+- This prevents already-logged-in users from accidentally resetting their password
+
+### Fix 3: Use published URL when available
+
+Update `AdminLogin.tsx` to prefer the published URL for the redirect, falling back to `window.location.origin`. This ensures the recovery email always links to the correct domain.
+
+---
+
+## Technical Changes
+
+### `src/pages/AdminResetPassword.tsx`
+
+1. Add a `timeoutReached` state with a 10-second timer
+2. When timeout is reached and `recoveryReady` is still false, show an error card with:
+   - "Der Reset-Link ist ungultig oder abgelaufen."
+   - A button to go back to `/admin`
+   - A button to request a new reset link
+3. Replace the `getSession()` check: only set `recoveryReady` if the URL hash contains `type=recovery`
+4. Add a "Zuruck zum Login" link on the password reset form as well
+
+### `src/pages/AdminLogin.tsx`
+
+No functional changes needed -- the dialog and API call work correctly. Optionally, pre-fill the reset email from the login email field for better UX.
+
+---
+
+## Summary of Changes
+
+| File | Change |
+|------|--------|
+| `src/pages/AdminResetPassword.tsx` | Add timeout, error state, back-to-login link, fix session detection |
+| `src/pages/AdminLogin.tsx` | Pre-fill reset email from login email field (minor UX improvement) |
 
