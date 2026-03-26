@@ -76,7 +76,7 @@ type UnifiedQueueItem = {
 type Props = {
   eventId: string;
   participant: Participant | null;
-  speakingMode: "normal" | "doppel";
+  speakingMode: "normal" | "doppel" | "einfach";
   timerConfig: {
     speaker_time_seconds: number | null;
     warning_threshold_seconds: number | null;
@@ -748,7 +748,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
     toast({
       title: "Redeliste neu sortiert",
-      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert neu sortiert`,
+      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : speakingMode === "doppel" ? "Doppel" : "Einfach"} Quotiert neu sortiert`,
     });
   };
 
