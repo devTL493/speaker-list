@@ -936,9 +936,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     };
 
     // Helper to get creation time for stable tiebreaking
+    // confirmed items use position (already chronological); pending items use created_at
     const getCreatedAt = (item: UnifiedQueueItem): number => {
       if (item.type === 'confirmed') {
-        return new Date((item.data as QueueEntry).created_at).getTime();
+        return (item.data as QueueEntry).position;
       } else {
         return new Date((item.data as PendingRequest).created_at).getTime();
       }
