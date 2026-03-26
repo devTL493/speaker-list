@@ -1,116 +1,48 @@
 
-# New "Einfach Quotiert" Sorting Mode
+## Root Cause
 
-## What's Being Built
+There are **two separate sorting mechanisms** and both are wrong for `einfach` mode:
 
-A third `speaking_mode` value (`einfach`) with the following strict priority:
+### Bug 1 — Client-side `sortByQuotaRules` (the visible culprit)
+`SpeakerQueue.tsx` lines 925–1020 contain a hardcoded client-side sort that runs **on every render**, unconditionally, regardless of `speakingMode`. It implements a **completely different algorithm** — an alternating interleave — that produces the broken order the user sees:
 
-1. FLINTA, `speakCount === 0`
-2. MALE, `speakCount === 0`
-3. FLINTA, `speakCount > 0` — sorted ascending by speakCount, then by queue entry creation time (stable)
-4. MALE, `speakCount > 0` — sorted ascending by speakCount, then by queue entry creation time (stable)
+```
+[All FLINTA first-time] → [FLINTA-repeat, Male-first, FLINTA-repeat, Male-first, ...] 
+```
 
-`speakCount` = number of entries for that participant in `speaker_archive`.
+This means FLINTA repeats and male first-timers are interleaved, violating the rule that 0-speaks always beats >0-speaks.
+
+### Bug 2 — The DB positions are overwritten client-side
+Because `sortByQuotaRules` recalculates positions using its own broken logic, the correct `position` values returned by the DB's `reorder_queue` function are thrown away. The DB logic (migration `20260326133804`) is actually **correct**, but it never matters because the client overrides it.
+
+### Bug 3 — `sortByQuotaRules` is applied for ALL modes
+The function is called unconditionally. Even `normal` and `doppel` modes go through this broken sorter instead of respecting DB position order.
 
 ---
 
-## Changes Required
+## Fix
 
-### 1. Database Migration
+### 1. Fix `sortByQuotaRules` in `SpeakerQueue.tsx` to be mode-aware
 
-**Extend the `speaking_mode` enum** with a new value `einfach`:
-```sql
-ALTER TYPE public.speaking_mode ADD VALUE IF NOT EXISTS 'einfach';
-```
+Replace the function body with a branch:
 
-**Update `reorder_queue`** to add an `ELSIF v_speaking_mode = 'einfach'` branch implementing the 4-tier sort using a CTE that joins `queue_entries` → `participants` → `speaker_archive` (count per participant), then assigns `ROW_NUMBER()` ordered by `(tier, archive_count, original_position)`.
+- **`normal` mode**: sort by DB `position` only (pass through in order)
+- **`doppel` mode**: existing alternating logic (keep as-is for that mode)
+- **`einfach` mode**: implement the correct 4-tier sort:
+  1. Tier 1 — FLINTA, speakCount === 0
+  2. Tier 2 — MALE, speakCount === 0
+  3. Tier 3 — FLINTA, speakCount > 0 (sort by count ASC, then created_at ASC)
+  4. Tier 4 — MALE, speakCount > 0 (sort by count ASC, then created_at ASC)
 
-```sql
--- Pseudocode of the new branch:
-WITH archive_counts AS (
-  SELECT participant_id, COUNT(*) as speak_count
-  FROM speaker_archive
-  WHERE event_id = p_event_id
-  GROUP BY participant_id
-),
-queue_enriched AS (
-  SELECT
-    qe.id,
-    qe.position AS original_position,
-    p.gender,
-    COALESCE(ac.speak_count, 0) AS speak_count,
-    CASE
-      WHEN p.gender = 'flinta' AND COALESCE(ac.speak_count, 0) = 0 THEN 1
-      WHEN p.gender = 'male'   AND COALESCE(ac.speak_count, 0) = 0 THEN 2
-      WHEN p.gender = 'flinta' AND COALESCE(ac.speak_count, 0) > 0 THEN 3
-      ELSE 4
-    END AS tier
-  FROM queue_entries qe
-  JOIN participants p ON qe.participant_id = p.id
-  LEFT JOIN archive_counts ac ON ac.participant_id = p.id
-  WHERE qe.event_id = p_event_id
-),
-ranked AS (
-  SELECT id,
-    ROW_NUMBER() OVER (ORDER BY tier, speak_count, original_position) AS new_pos
-  FROM queue_enriched
-)
-UPDATE queue_entries qe
-SET position = ranked.new_pos
-FROM ranked
-WHERE qe.id = ranked.id;
-```
+The `einfach` branch must use `archiveCounts` (already computed as state in the component) to determine tier, not the `isFirstTime` helper which is only a boolean.
 
-### 2. TypeScript Type Updates
+### 2. For confirmed queue entries in `einfach` mode: trust DB position
 
-All places that use `"normal" | "doppel"` need `"einfach"` added:
+For `confirmed` type items in `einfach` mode, the DB already sorted them correctly after each `reorder_queue` call. The client-side sort should match that order — the tier-based sort above will produce the identical result.
 
-| File | What changes |
-|------|-------------|
-| `src/pages/EventList.tsx` | `speaking_mode` type, `formData.speakingMode` type, `<Select>` option, badge label, description text |
-| `src/pages/Event.tsx` | `speaking_mode` type, mode display badge |
-| `src/components/SpeakerQueue.tsx` | `Props.speakingMode` type, reorder toast message |
-| `src/components/HostControls.tsx` | `Props.speakingMode` type |
+### 3. Pass `speakingMode` into `sortByQuotaRules`
 
-### 3. UI: EventList — Add Mode to Selector
-
-Add a third `<SelectItem value="einfach">` in the event creation dialog:
-- Label: `Einfach Quotiert (FLINTA zuerst, dann nach Redehäufigkeit)`
-- Description text below select: `FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)`
-
-### 4. File: New utility `src/lib/sortQueue.ts`
-
-Create a standalone pure TypeScript sorting function (for potential client-side use and testability):
-
-```typescript
-export type Gender = "flinta" | "male";
-
-export interface SpeakerEntry {
-  id: string;
-  position: number;           // original chronological position (stable sort key)
-  speakCount: number;         // times already spoken (from archive)
-  gender: Gender;
-}
-
-export function sortQueueEinfach(speakers: SpeakerEntry[]): SpeakerEntry[] {
-  const getTier = (s: SpeakerEntry): number => {
-    if (s.gender === "flinta" && s.speakCount === 0) return 1;
-    if (s.gender === "male"   && s.speakCount === 0) return 2;
-    if (s.gender === "flinta" && s.speakCount  > 0)  return 3;
-    return 4; // male, speakCount > 0
-  };
-
-  return [...speakers].sort((a, b) => {
-    const tierDiff = getTier(a) - getTier(b);
-    if (tierDiff !== 0) return tierDiff;
-    const countDiff = a.speakCount - b.speakCount; // ascending within tiers 3 & 4
-    if (countDiff !== 0) return countDiff;
-    return a.position - b.position; // stable: original chronological order
-  });
-}
-```
-
-Note: The DB's `reorder_queue` is the authoritative sort (called after every queue mutation). The TS utility function mirrors it exactly for documentation/testing purposes and is exported but not wired into live DB calls — the existing `reorder_queue` RPC handles everything.
+The function currently does not receive `speakingMode`. Update its signature to accept it.
 
 ---
 
@@ -118,9 +50,26 @@ Note: The DB's `reorder_queue` is the authoritative sort (called after every que
 
 | File | Change |
 |------|--------|
-| New migration `.sql` | Add `einfach` enum value + new branch in `reorder_queue` |
-| `src/lib/sortQueue.ts` | New file: pure TS sort utility + types |
-| `src/pages/EventList.tsx` | Add `einfach` to type union, selector, badge, description |
-| `src/pages/Event.tsx` | Add `einfach` to type union, mode badge display |
-| `src/components/SpeakerQueue.tsx` | Add `einfach` to `Props` type, toast label |
-| `src/components/HostControls.tsx` | Add `einfach` to `Props` type |
+| `src/components/SpeakerQueue.tsx` | Rewrite `sortByQuotaRules` to be mode-aware: pass-through for `normal`, existing alternation for `doppel`, correct 4-tier for `einfach` |
+
+No DB migration needed — the SQL `reorder_queue` function is correct.
+
+---
+
+## Exact Logic for `einfach` branch
+
+```typescript
+// Assign tier based on the absolute rule:
+// 0 speaks => tier 1 or 2 (always before anyone who has spoken)
+// >0 speaks => tier 3 or 4
+function getEinfachTier(gender: string, speakCount: number): 1 | 2 | 3 | 4 {
+  if (speakCount === 0 && gender === 'flinta') return 1;
+  if (speakCount === 0 && gender === 'male')   return 2;
+  if (speakCount > 0  && gender === 'flinta') return 3;
+  return 4;
+}
+
+// Sort: tier ASC → speakCount ASC → created_at ASC
+```
+
+`speakCount` for each participant is looked up from `archiveCounts` (already a `Record<string, number>` state in the component, defaulting to 0 if absent).
