@@ -391,7 +391,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         (payload) => {
           console.log("Participant change detected:", payload);
           // Refetch all data to ensure consistency
-          fetchQueue();
+          if (!isDraggingRef.current) {
+            fetchQueue();
+          }
           fetchPendingRequests();
         }
       )
@@ -446,7 +448,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     const oldIndex = queue.findIndex((item) => item.id === active.id);
     const newIndex = queue.findIndex((item) => item.id === over.id);
 
-    const reorderedQueue = arrayMove(queue, oldIndex, newIndex);
+    const reorderedQueue = arrayMove(queue, oldIndex, newIndex)
+      .map((item, i) => ({ ...item, position: i + 1 }));
 
     // Mark as manual immediately BEFORE any DB writes so the realtime
     // callback (triggered by our own updates) does NOT reset the flag.
@@ -654,6 +657,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       
       console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
       setQueue(updatedQueue || []);
+      setIsManuallyOrdered(false);
       
       // Also refetch archive to update counts
       const { data: updatedArchive } = await supabase
@@ -742,6 +746,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       
       console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
       setQueue(updatedQueue || []);
+      setIsManuallyOrdered(false);
 
       toast({
         title: "Aus der Liste entfernt",
