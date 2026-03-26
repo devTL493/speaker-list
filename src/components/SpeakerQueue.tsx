@@ -314,11 +314,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             setHasActiveRequest(false);
           }
           
-          // Only reset manual ordering for external changes, not our own drag writes
+          // Only reset manual ordering and refetch for external changes.
+          // During our own drag writes we skip fetchQueue entirely — handleDragEnd
+          // calls it once after all positions are written.
           if (!isDraggingRef.current) {
             setIsManuallyOrdered(false);
+            fetchQueue();
           }
-          fetchQueue();
         }
       )
       .subscribe((status) => {
