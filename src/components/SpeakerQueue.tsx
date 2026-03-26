@@ -446,7 +446,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     const oldIndex = queue.findIndex((item) => item.id === active.id);
     const newIndex = queue.findIndex((item) => item.id === over.id);
 
-    const reorderedQueue = arrayMove(queue, oldIndex, newIndex);
+    const reorderedQueue = arrayMove(queue, oldIndex, newIndex)
+      .map((item, i) => ({ ...item, position: i + 1 }));
 
     // Mark as manual immediately BEFORE any DB writes so the realtime
     // callback (triggered by our own updates) does NOT reset the flag.
