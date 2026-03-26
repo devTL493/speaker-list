@@ -754,6 +754,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     
     await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
 
+    // Clear the manual override so the algorithm is re-applied on next render
+    setIsManuallyOrdered(false);
+
     toast({
       title: "Redeliste neu sortiert",
       description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : speakingMode === "doppel" ? "Doppel" : "Einfach"} Quotiert neu sortiert`,
