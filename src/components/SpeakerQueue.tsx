@@ -1063,8 +1063,20 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     }))
   ];
 
-  // Sort everything by quota rules
-  const unifiedQueue = sortByQuotaRules(allItems, archive);
+  // When host has manually reordered, bypass the algorithm and trust DB positions
+  const sortByPosition = (items: UnifiedQueueItem[]): UnifiedQueueItem[] => {
+    const confirmed = items
+      .filter(i => i.type === 'confirmed')
+      .sort((a, b) => (a.data as QueueEntry).position - (b.data as QueueEntry).position);
+    const pending = items
+      .filter(i => i.type === 'pending')
+      .sort((a, b) => new Date((a.data as PendingRequest).created_at).getTime() - new Date((b.data as PendingRequest).created_at).getTime());
+    return [...confirmed, ...pending].map((item, idx) => ({ ...item, position: idx + 1 }));
+  };
+
+  const unifiedQueue = isManuallyOrdered
+    ? sortByPosition(allItems)
+    : sortByQuotaRules(allItems, archive);
 
   return (
     <Card>
@@ -1075,7 +1087,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               Redeliste
             </CardTitle>
             
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
+            {isHost && isManuallyOrdered && (
+              <Badge variant="outline" className="text-xs hidden sm:flex items-center gap-1 border-warning text-warning">
+                <GripVertical className="h-3 w-3" />
+                Manuell sortiert
+              </Badge>
+            )}
             {isHost && (
               <>
                 <Button
