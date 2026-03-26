@@ -1,77 +1,126 @@
 
+# New "Einfach Quotiert" Sorting Mode
 
-# Fix: Password Reset Redirect to Correct Domain
+## What's Being Built
 
-## Problem
+A third `speaking_mode` value (`einfach`) with the following strict priority:
 
-The password reset email link currently goes through the authentication verify endpoint, which redirects users. Two issues:
+1. FLINTA, `speakCount === 0`
+2. MALE, `speakCount === 0`
+3. FLINTA, `speakCount > 0` — sorted ascending by speakCount, then by queue entry creation time (stable)
+4. MALE, `speakCount > 0` — sorted ascending by speakCount, then by queue entry creation time (stable)
 
-1. **The redirect URL from the email points to the Lovable preview domain** (`68e44b8d-...lovableproject.com`) rather than the actual standalone website the end-users will use
-2. **The redirect URL may not be in the allowed list**, causing the system to show a default login page instead of your app's reset password page
+`speakCount` = number of entries for that participant in `speaker_archive`.
 
-## Root Cause
+---
 
-In `AdminLogin.tsx`, the redirect is set as:
-```
-redirectTo: window.location.origin + '/admin/reset-password'
-```
+## Changes Required
 
-This captures whatever domain the admin happens to be on when they request the reset -- which during development is the Lovable preview URL, not the production domain.
+### 1. Database Migration
 
-## Solution
-
-### Step 1: Configure Allowed Redirect URLs
-
-The project's authentication system needs to know which URLs are allowed for redirects. This requires adding your production domain to the allowed redirect URL list via the backend configuration.
-
-Once you publish and connect a custom domain (e.g., `yourdomain.com`), we need to ensure `https://yourdomain.com/admin/reset-password` is in the allowed redirect URLs.
-
-### Step 2: Update the Redirect URL Logic
-
-Update `AdminLogin.tsx` to always use the correct production URL rather than `window.location.origin`. Two approaches:
-
-**Option A (Recommended):** Use `window.location.origin` but ensure the allowed redirect URLs include all valid domains (preview + production). This way it works in both environments automatically.
-
-**Option B:** Hardcode the production domain or use an environment variable. This is less flexible but guarantees the correct domain.
-
-Since `window.location.origin` actually works correctly (it captures the current domain), the real fix is ensuring the **allowed redirect URLs** in the auth configuration include your app's domain.
-
-### Step 3: What Needs to Change
-
-**No code changes are needed** -- the current `window.location.origin` approach is correct. The issue is configuration:
-
-1. **Publish the project** to get a stable URL (e.g., `yourapp.lovable.app` or a custom domain)
-2. **Add the published URL** to the allowed redirect URLs in the auth configuration
-
-For immediate testing in the preview environment, the preview URL (`https://68e44b8d-...lovableproject.com`) should already work since Lovable Cloud automatically allows it.
-
-### Step 4: Verify the Email Template
-
-The recovery email is sent through Lovable Cloud's email hook system. The link in the email goes to:
-```
-https://[supabase-url]/auth/v1/verify?token=...&type=recovery&redirect_to=https://[your-domain]/admin/reset-password
+**Extend the `speaking_mode` enum** with a new value `einfach`:
+```sql
+ALTER TYPE public.speaking_mode ADD VALUE IF NOT EXISTS 'einfach';
 ```
 
-After verification, the system appends the access token to the redirect URL hash, and the `AdminResetPassword.tsx` page picks it up via `onAuthStateChange` listening for the `PASSWORD_RECOVERY` event.
+**Update `reorder_queue`** to add an `ELSIF v_speaking_mode = 'einfach'` branch implementing the 4-tier sort using a CTE that joins `queue_entries` → `participants` → `speaker_archive` (count per participant), then assigns `ROW_NUMBER()` ordered by `(tier, archive_count, original_position)`.
 
-## Action Items
+```sql
+-- Pseudocode of the new branch:
+WITH archive_counts AS (
+  SELECT participant_id, COUNT(*) as speak_count
+  FROM speaker_archive
+  WHERE event_id = p_event_id
+  GROUP BY participant_id
+),
+queue_enriched AS (
+  SELECT
+    qe.id,
+    qe.position AS original_position,
+    p.gender,
+    COALESCE(ac.speak_count, 0) AS speak_count,
+    CASE
+      WHEN p.gender = 'flinta' AND COALESCE(ac.speak_count, 0) = 0 THEN 1
+      WHEN p.gender = 'male'   AND COALESCE(ac.speak_count, 0) = 0 THEN 2
+      WHEN p.gender = 'flinta' AND COALESCE(ac.speak_count, 0) > 0 THEN 3
+      ELSE 4
+    END AS tier
+  FROM queue_entries qe
+  JOIN participants p ON qe.participant_id = p.id
+  LEFT JOIN archive_counts ac ON ac.participant_id = p.id
+  WHERE qe.event_id = p_event_id
+),
+ranked AS (
+  SELECT id,
+    ROW_NUMBER() OVER (ORDER BY tier, speak_count, original_position) AS new_pos
+  FROM queue_enriched
+)
+UPDATE queue_entries qe
+SET position = ranked.new_pos
+FROM ranked
+WHERE qe.id = ranked.id;
+```
 
-| Action | Who | Status |
-|--------|-----|--------|
-| Publish the project to get a stable URL | You | Needed |
-| Connect a custom domain (optional) | You | Optional |
-| Auth redirect URLs are auto-configured by Lovable Cloud | Automatic | Should work |
-| Test the full flow on the published URL | You | After publishing |
+### 2. TypeScript Type Updates
 
-## Important Note
+All places that use `"normal" | "doppel"` need `"einfach"` added:
 
-The "lovable-login page" you're seeing is likely Lovable Cloud's default auth redirect page that appears when the redirect URL isn't properly matched. Once the project is **published** and accessed from its published URL (not the preview), the flow should work correctly because:
+| File | What changes |
+|------|-------------|
+| `src/pages/EventList.tsx` | `speaking_mode` type, `formData.speakingMode` type, `<Select>` option, badge label, description text |
+| `src/pages/Event.tsx` | `speaking_mode` type, mode display badge |
+| `src/components/SpeakerQueue.tsx` | `Props.speakingMode` type, reorder toast message |
+| `src/components/HostControls.tsx` | `Props.speakingMode` type |
 
-1. `window.location.origin` will capture the published domain
-2. Lovable Cloud auto-allows published project URLs for auth redirects
-3. The `/admin/reset-password` route and page are already correctly implemented
+### 3. UI: EventList — Add Mode to Selector
 
-## Summary
+Add a third `<SelectItem value="einfach">` in the event creation dialog:
+- Label: `Einfach Quotiert (FLINTA zuerst, dann nach Redehäufigkeit)`
+- Description text below select: `FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)`
 
-No code changes needed. The fix is operational: **publish the project** so the auth system recognizes the domain as allowed for redirects. The current code with `window.location.origin` is the correct approach.
+### 4. File: New utility `src/lib/sortQueue.ts`
 
+Create a standalone pure TypeScript sorting function (for potential client-side use and testability):
+
+```typescript
+export type Gender = "flinta" | "male";
+
+export interface SpeakerEntry {
+  id: string;
+  position: number;           // original chronological position (stable sort key)
+  speakCount: number;         // times already spoken (from archive)
+  gender: Gender;
+}
+
+export function sortQueueEinfach(speakers: SpeakerEntry[]): SpeakerEntry[] {
+  const getTier = (s: SpeakerEntry): number => {
+    if (s.gender === "flinta" && s.speakCount === 0) return 1;
+    if (s.gender === "male"   && s.speakCount === 0) return 2;
+    if (s.gender === "flinta" && s.speakCount  > 0)  return 3;
+    return 4; // male, speakCount > 0
+  };
+
+  return [...speakers].sort((a, b) => {
+    const tierDiff = getTier(a) - getTier(b);
+    if (tierDiff !== 0) return tierDiff;
+    const countDiff = a.speakCount - b.speakCount; // ascending within tiers 3 & 4
+    if (countDiff !== 0) return countDiff;
+    return a.position - b.position; // stable: original chronological order
+  });
+}
+```
+
+Note: The DB's `reorder_queue` is the authoritative sort (called after every queue mutation). The TS utility function mirrors it exactly for documentation/testing purposes and is exported but not wired into live DB calls — the existing `reorder_queue` RPC handles everything.
+
+---
+
+## Files Changed
+
+| File | Change |
+|------|--------|
+| New migration `.sql` | Add `einfach` enum value + new branch in `reorder_queue` |
+| `src/lib/sortQueue.ts` | New file: pure TS sort utility + types |
+| `src/pages/EventList.tsx` | Add `einfach` to type union, selector, badge, description |
+| `src/pages/Event.tsx` | Add `einfach` to type union, mode badge display |
+| `src/components/SpeakerQueue.tsx` | Add `einfach` to `Props` type, toast label |
+| `src/components/HostControls.tsx` | Add `einfach` to `Props` type |
