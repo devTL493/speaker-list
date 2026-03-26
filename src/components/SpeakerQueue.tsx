@@ -313,8 +313,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             setHasActiveRequest(false);
           }
           
-          // External queue change resets manual ordering
-          setIsManuallyOrdered(false);
+          // Only reset manual ordering for external changes, not our own drag writes
+          if (!isDraggingRef.current) {
+            setIsManuallyOrdered(false);
+          }
           fetchQueue();
         }
       )
