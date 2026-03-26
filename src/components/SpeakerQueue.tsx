@@ -405,7 +405,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       supabase.removeChannel(requestsChannel);
       supabase.removeChannel(participantsChannel);
     };
-  }, [eventId, participant]);
+  }, [eventId, participant, fetchQueue]);
 
   // Comprehensive timer cleanup when queue becomes empty
   useEffect(() => {
