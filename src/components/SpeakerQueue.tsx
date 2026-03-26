@@ -190,6 +190,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [showArchive, setShowArchive] = useState(false);
   const [loadingButtons, setLoadingButtons] = useState<Record<string, boolean>>({});
   const [archiveCounts, setArchiveCounts] = useState<Record<string, number>>({});
+  const [isManuallyOrdered, setIsManuallyOrdered] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
