@@ -25,7 +25,7 @@ type Event = {
   id: string;
   title: string;
   description: string | null;
-  speaking_mode: "normal" | "doppel";
+  speaking_mode: "normal" | "doppel" | "einfach";
   host_password: string;
   total_debate_time_minutes: number | null;
   speaker_time_seconds: number | null;

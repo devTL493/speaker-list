@@ -17,7 +17,7 @@ type Event = {
   id: string;
   title: string;
   description: string | null;
-  speaking_mode: "normal" | "doppel";
+  speaking_mode: "normal" | "doppel" | "einfach";
   created_at: string;
 };
 

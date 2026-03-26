@@ -16,7 +16,7 @@ import { PasswordInput } from "@/components/ui/password-input";
 
 type Props = {
   eventId: string;
-  speakingMode: "normal" | "doppel";
+  speakingMode: "normal" | "doppel" | "einfach";
   timerConfig: {
     total_debate_time_minutes: number | null;
     speaker_time_seconds: number | null;

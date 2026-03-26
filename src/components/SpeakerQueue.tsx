@@ -76,7 +76,7 @@ type UnifiedQueueItem = {
 type Props = {
   eventId: string;
   participant: Participant | null;
-  speakingMode: "normal" | "doppel";
+  speakingMode: "normal" | "doppel" | "einfach";
   timerConfig: {
     speaker_time_seconds: number | null;
     warning_threshold_seconds: number | null;
