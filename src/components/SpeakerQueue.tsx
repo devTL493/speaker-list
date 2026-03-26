@@ -312,6 +312,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             setHasActiveRequest(false);
           }
           
+          // External queue change resets manual ordering
+          setIsManuallyOrdered(false);
           fetchQueue();
         }
       )
