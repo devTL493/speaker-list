@@ -190,6 +190,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [showArchive, setShowArchive] = useState(false);
   const [loadingButtons, setLoadingButtons] = useState<Record<string, boolean>>({});
   const [archiveCounts, setArchiveCounts] = useState<Record<string, number>>({});
+  const [isManuallyOrdered, setIsManuallyOrdered] = useState(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -311,6 +312,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             setHasActiveRequest(false);
           }
           
+          // External queue change resets manual ordering
+          setIsManuallyOrdered(false);
           fetchQueue();
         }
       )
@@ -441,11 +444,18 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     setQueue(reorderedQueue);
 
     // Update positions in database
+    let allSucceeded = true;
     for (let i = 0; i < reorderedQueue.length; i++) {
-      await supabase
+      const { error } = await supabase
         .from("queue_entries")
         .update({ position: i + 1 })
         .eq("id", reorderedQueue[i].id);
+      if (error) { allSucceeded = false; console.error("Error updating position:", error); }
+    }
+
+    // Mark as manually ordered so the algorithm is bypassed on re-render
+    if (allSucceeded) {
+      setIsManuallyOrdered(true);
     }
   };
 
@@ -745,6 +755,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
     
     await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
+
+    // Clear the manual override so the algorithm is re-applied on next render
+    setIsManuallyOrdered(false);
 
     toast({
       title: "Redeliste neu sortiert",
@@ -1050,8 +1063,20 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     }))
   ];
 
-  // Sort everything by quota rules
-  const unifiedQueue = sortByQuotaRules(allItems, archive);
+  // When host has manually reordered, bypass the algorithm and trust DB positions
+  const sortByPosition = (items: UnifiedQueueItem[]): UnifiedQueueItem[] => {
+    const confirmed = items
+      .filter(i => i.type === 'confirmed')
+      .sort((a, b) => (a.data as QueueEntry).position - (b.data as QueueEntry).position);
+    const pending = items
+      .filter(i => i.type === 'pending')
+      .sort((a, b) => new Date((a.data as PendingRequest).created_at).getTime() - new Date((b.data as PendingRequest).created_at).getTime());
+    return [...confirmed, ...pending].map((item, idx) => ({ ...item, position: idx + 1 }));
+  };
+
+  const unifiedQueue = isManuallyOrdered
+    ? sortByPosition(allItems)
+    : sortByQuotaRules(allItems, archive);
 
   return (
     <Card>
@@ -1062,7 +1087,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               Redeliste
             </CardTitle>
             
-            <div className="flex gap-2">
+            <div className="flex items-center gap-2">
+            {isHost && isManuallyOrdered && (
+              <Badge variant="outline" className="text-xs hidden sm:flex items-center gap-1 border-warning text-warning">
+                <GripVertical className="h-3 w-3" />
+                Manuell sortiert
+              </Badge>
+            )}
             {isHost && (
               <>
                 <Button
