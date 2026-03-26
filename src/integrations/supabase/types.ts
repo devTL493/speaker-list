@@ -697,7 +697,7 @@ export type Database = {
       gender_type: "male" | "flinta"
       participant_role: "host" | "speaker"
       request_status: "pending" | "approved" | "rejected"
-      speaking_mode: "normal" | "doppel"
+      speaking_mode: "normal" | "doppel" | "einfach"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -829,7 +829,7 @@ export const Constants = {
       gender_type: ["male", "flinta"],
       participant_role: ["host", "speaker"],
       request_status: ["pending", "approved", "rejected"],
-      speaking_mode: ["normal", "doppel"],
+      speaking_mode: ["normal", "doppel", "einfach"],
     },
   },
 } as const
