@@ -462,7 +462,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       if (error) console.error("Error updating position:", error);
     }
 
+    // All DB writes done — release the guard, then do ONE sync fetch
+    // so the queue reflects the now-correct positions from the DB.
     isDraggingRef.current = false;
+    await fetchQueue();
   };
 
   const handleStartSpeaking = async (entryId: string) => {
