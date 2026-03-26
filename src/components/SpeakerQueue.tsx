@@ -391,7 +391,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         (payload) => {
           console.log("Participant change detected:", payload);
           // Refetch all data to ensure consistency
-          fetchQueue();
+          if (!isDraggingRef.current) {
+            fetchQueue();
+          }
           fetchPendingRequests();
         }
       )
