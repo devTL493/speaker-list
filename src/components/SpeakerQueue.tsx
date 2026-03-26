@@ -442,11 +442,18 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     setQueue(reorderedQueue);
 
     // Update positions in database
+    let allSucceeded = true;
     for (let i = 0; i < reorderedQueue.length; i++) {
-      await supabase
+      const { error } = await supabase
         .from("queue_entries")
         .update({ position: i + 1 })
         .eq("id", reorderedQueue[i].id);
+      if (error) { allSucceeded = false; console.error("Error updating position:", error); }
+    }
+
+    // Mark as manually ordered so the algorithm is bypassed on re-render
+    if (allSucceeded) {
+      setIsManuallyOrdered(true);
     }
   };
 
