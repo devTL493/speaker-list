@@ -33,7 +33,7 @@ export default function EventList() {
     title: "",
     description: "",
     hostPassword: "",
-    speakingMode: "normal" as "normal" | "doppel"
+    speakingMode: "normal" as "normal" | "doppel" | "einfach"
   });
 
   useEffect(() => {
