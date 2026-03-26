@@ -202,29 +202,30 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
   const isHost = participant?.role === "host";
 
+  // Hoisted outside useEffect so handleDragEnd can call it directly
+  const fetchQueue = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("queue_entries")
+      .select(`
+        id,
+        position,
+        has_spoken,
+        is_speaking,
+        participant:participants(id, name, gender)
+      `)
+      .eq("event_id", eventId)
+      .order("position");
+
+    if (error) {
+      console.error("Error fetching queue:", error);
+      return;
+    }
+
+    setQueue(data as any);
+  }, [eventId]);
+
   useEffect(() => {
     if (!eventId) return;
-
-    const fetchQueue = async () => {
-      const { data, error } = await supabase
-        .from("queue_entries")
-        .select(`
-          id,
-          position,
-          has_spoken,
-          is_speaking,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .order("position");
-
-      if (error) {
-        console.error("Error fetching queue:", error);
-        return;
-      }
-
-      setQueue(data as any);
-    };
 
     const fetchArchive = async () => {
       const { data, error } = await supabase
