@@ -1,48 +1,40 @@
 
-## Root Cause
+## Current State Analysis
 
-There are **two separate sorting mechanisms** and both are wrong for `einfach` mode:
+**`handleDragEnd` (lines 432–450)**: When a host drags a speaker, it:
+1. Calls `arrayMove` to reorder the local `queue` state
+2. Writes new `position` values directly to `queue_entries` via individual `UPDATE` calls
+3. Does NOT call `reorder_queue` RPC — so the drag result persists in DB
 
-### Bug 1 — Client-side `sortByQuotaRules` (the visible culprit)
-`SpeakerQueue.tsx` lines 925–1020 contain a hardcoded client-side sort that runs **on every render**, unconditionally, regardless of `speakingMode`. It implements a **completely different algorithm** — an alternating interleave — that produces the broken order the user sees:
+**`sortByQuotaRules` (lines 925–1028)**: Runs on every render and **recalculates display order** from scratch using the algorithm. For `normal` mode it trusts `position`; for `einfach`/`doppel` it ignores `position` entirely.
 
-```
-[All FLINTA first-time] → [FLINTA-repeat, Male-first, FLINTA-repeat, Male-first, ...] 
-```
+**The core conflict**: Even after a host drags items into a custom order, `sortByQuotaRules` immediately re-sorts the displayed list back to algorithm order on the next render, visually undoing the drag.
 
-This means FLINTA repeats and male first-timers are interleaved, violating the rule that 0-speaks always beats >0-speaks.
-
-### Bug 2 — The DB positions are overwritten client-side
-Because `sortByQuotaRules` recalculates positions using its own broken logic, the correct `position` values returned by the DB's `reorder_queue` function are thrown away. The DB logic (migration `20260326133804`) is actually **correct**, but it never matters because the client overrides it.
-
-### Bug 3 — `sortByQuotaRules` is applied for ALL modes
-The function is called unconditionally. Even `normal` and `doppel` modes go through this broken sorter instead of respecting DB position order.
+**`handleReorderByMode` (lines 743–753)**: Calls `reorder_queue` RPC which re-applies the algorithm in the DB, overwriting any manual drag positions.
 
 ---
 
-## Fix
+## What Needs to Change
 
-### 1. Fix `sortByQuotaRules` in `SpeakerQueue.tsx` to be mode-aware
+### 1. Add `isManuallyOrdered` state flag
 
-Replace the function body with a branch:
+A boolean state `isManuallyOrdered` (default `false`) tracks whether the host has manually dragged the queue into a custom order.
 
-- **`normal` mode**: sort by DB `position` only (pass through in order)
-- **`doppel` mode**: existing alternating logic (keep as-is for that mode)
-- **`einfach` mode**: implement the correct 4-tier sort:
-  1. Tier 1 — FLINTA, speakCount === 0
-  2. Tier 2 — MALE, speakCount === 0
-  3. Tier 3 — FLINTA, speakCount > 0 (sort by count ASC, then created_at ASC)
-  4. Tier 4 — MALE, speakCount > 0 (sort by count ASC, then created_at ASC)
+- Set to `true` in `handleDragEnd` after a successful drag
+- Set back to `false` in `handleReorderByMode` after the algorithm is re-applied
+- Reset to `false` when the queue is refetched from realtime subscription (so external changes clear the override)
 
-The `einfach` branch must use `archiveCounts` (already computed as state in the component) to determine tier, not the `isFirstTime` helper which is only a boolean.
+### 2. Bypass `sortByQuotaRules` when `isManuallyOrdered === true`
 
-### 2. For confirmed queue entries in `einfach` mode: trust DB position
+In `sortByQuotaRules` (or at the call site on line 1054), when `isManuallyOrdered` is `true`, skip the algorithm and instead sort purely by DB `position` for confirmed items (preserving the drag result), appending pending items after by `created_at`.
 
-For `confirmed` type items in `einfach` mode, the DB already sorted them correctly after each `reorder_queue` call. The client-side sort should match that order — the tier-based sort above will produce the identical result.
+### 3. Show visual indicator when in manual mode
 
-### 3. Pass `speakingMode` into `sortByQuotaRules`
+When `isManuallyOrdered` is `true`, show a small badge/label near the "Neu sortieren" button (e.g. "Manuelle Sortierung aktiv") so hosts know the algorithm is paused and clicking "Neu sortieren" will restore it.
 
-The function currently does not receive `speakingMode`. Update its signature to accept it.
+### 4. Fix `handleDragEnd` — write positions via the host-authorized path
+
+Currently `handleDragEnd` writes positions directly to `queue_entries` without a session token. This likely bypasses RLS. Change it to use the existing `update_queue_entry_position` RPC (or a similar approach) if one exists — otherwise keep the direct update but add session token awareness. Also set `isManuallyOrdered = true` only after all DB writes succeed.
 
 ---
 
@@ -50,26 +42,36 @@ The function currently does not receive `speakingMode`. Update its signature to 
 
 | File | Change |
 |------|--------|
-| `src/components/SpeakerQueue.tsx` | Rewrite `sortByQuotaRules` to be mode-aware: pass-through for `normal`, existing alternation for `doppel`, correct 4-tier for `einfach` |
+| `src/components/SpeakerQueue.tsx` | Add `isManuallyOrdered` state; bypass `sortByQuotaRules` when active; update `handleDragEnd` to set the flag on success; update `handleReorderByMode` to clear the flag; add UI indicator badge |
 
-No DB migration needed — the SQL `reorder_queue` function is correct.
+No DB migration needed.
 
 ---
 
-## Exact Logic for `einfach` branch
+## Exact Logic
 
 ```typescript
-// Assign tier based on the absolute rule:
-// 0 speaks => tier 1 or 2 (always before anyone who has spoken)
-// >0 speaks => tier 3 or 4
-function getEinfachTier(gender: string, speakCount: number): 1 | 2 | 3 | 4 {
-  if (speakCount === 0 && gender === 'flinta') return 1;
-  if (speakCount === 0 && gender === 'male')   return 2;
-  if (speakCount > 0  && gender === 'flinta') return 3;
-  return 4;
-}
+// New state
+const [isManuallyOrdered, setIsManuallyOrdered] = useState(false);
 
-// Sort: tier ASC → speakCount ASC → created_at ASC
+// handleDragEnd — after all DB writes succeed:
+setIsManuallyOrdered(true);
+
+// handleReorderByMode — after RPC returns:
+setIsManuallyOrdered(false);
+
+// Realtime subscription queue update — after setQueue():
+setIsManuallyOrdered(false);  // external change resets manual override
+
+// sortByQuotaRules call site (line 1054):
+const unifiedQueue = isManuallyOrdered
+  ? sortByPosition(allItems)   // simple position sort, pending after confirmed
+  : sortByQuotaRules(allItems, archive);
+
+// UI indicator (next to "Neu sortieren" button):
+{isManuallyOrdered && (
+  <Badge variant="outline" className="text-xs text-amber-600">
+    Manuelle Reihenfolge
+  </Badge>
+)}
 ```
-
-`speakCount` for each participant is looked up from `archiveCounts` (already a `Record<string, number>` state in the component, defaulting to 0 if absent).
