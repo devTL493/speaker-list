@@ -215,7 +215,7 @@ export default function EventList() {
                     <Label htmlFor="speakingMode">Redemodus *</Label>
                     <Select 
                       value={formData.speakingMode} 
-                      onValueChange={(value: "normal" | "doppel") => setFormData({
+                      onValueChange={(value: "normal" | "doppel" | "einfach") => setFormData({
                         ...formData,
                         speakingMode: value
                       })}
@@ -226,10 +226,15 @@ export default function EventList() {
                       <SelectContent>
                         <SelectItem value="normal">Normal Quotiert (Wechselndes Geschlecht)</SelectItem>
                         <SelectItem value="doppel">Doppel Quotiert (Geschlecht + Erstredner*innen-Priorität)</SelectItem>
+                        <SelectItem value="einfach">Einfach Quotiert (FLINTA zuerst, dann nach Redehäufigkeit)</SelectItem>
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {formData.speakingMode === "normal" ? "FLINTA und männliche Redner*innen wechseln sich ab" : "FLINTA Erstredner*innen priorisiert, dann männliche Erstredner"}
+                      {formData.speakingMode === "normal"
+                        ? "FLINTA und männliche Redner*innen wechseln sich ab"
+                        : formData.speakingMode === "doppel"
+                        ? "FLINTA Erstredner*innen priorisiert, dann männliche Erstredner"
+                        : "FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)"}
                     </p>
                   </div>
                   <Button type="submit" className="w-full" disabled={!hostPasswordValid}>
