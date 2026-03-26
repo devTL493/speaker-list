@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -191,6 +191,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [loadingButtons, setLoadingButtons] = useState<Record<string, boolean>>({});
   const [archiveCounts, setArchiveCounts] = useState<Record<string, number>>({});
   const [isManuallyOrdered, setIsManuallyOrdered] = useState(false);
+  const isDraggingRef = useRef(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -312,8 +313,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             setHasActiveRequest(false);
           }
           
-          // External queue change resets manual ordering
-          setIsManuallyOrdered(false);
+          // Only reset manual ordering for external changes, not our own drag writes
+          if (!isDraggingRef.current) {
+            setIsManuallyOrdered(false);
+          }
           fetchQueue();
         }
       )
@@ -441,22 +444,22 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     const newIndex = queue.findIndex((item) => item.id === over.id);
 
     const reorderedQueue = arrayMove(queue, oldIndex, newIndex);
+
+    // Mark as manual immediately BEFORE any DB writes so the realtime
+    // callback (triggered by our own updates) does NOT reset the flag.
+    setIsManuallyOrdered(true);
+    isDraggingRef.current = true;
     setQueue(reorderedQueue);
 
-    // Update positions in database
-    let allSucceeded = true;
     for (let i = 0; i < reorderedQueue.length; i++) {
       const { error } = await supabase
         .from("queue_entries")
         .update({ position: i + 1 })
         .eq("id", reorderedQueue[i].id);
-      if (error) { allSucceeded = false; console.error("Error updating position:", error); }
+      if (error) console.error("Error updating position:", error);
     }
 
-    // Mark as manually ordered so the algorithm is bypassed on re-render
-    if (allSucceeded) {
-      setIsManuallyOrdered(true);
-    }
+    isDraggingRef.current = false;
   };
 
   const handleStartSpeaking = async (entryId: string) => {
