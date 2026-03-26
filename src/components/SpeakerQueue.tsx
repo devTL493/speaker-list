@@ -746,6 +746,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       
       console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
       setQueue(updatedQueue || []);
+      setIsManuallyOrdered(false);
 
       toast({
         title: "Aus der Liste entfernt",
