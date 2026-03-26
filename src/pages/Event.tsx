@@ -550,7 +550,7 @@ export default function Event() {
               {event.description && <CardDescription className="text-base">{event.description}</CardDescription>}
               <div className="flex gap-2 mt-4">
                 <span className="text-sm bg-primary/10 text-primary px-3 py-1 rounded-full">
-                  {event.speaking_mode === "normal" ? "Normal Quotiert" : "Doppelt Quotiert"}
+                  {event.speaking_mode === "normal" ? "Normal Quotiert" : event.speaking_mode === "doppel" ? "Doppelt Quotiert" : "Einfach Quotiert"}
                 </span>
                 {participant && (
                   <span className="text-sm bg-accent px-3 py-1 rounded-full">

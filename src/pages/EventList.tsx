@@ -295,7 +295,7 @@ export default function EventList() {
                         )}
                         <div className="flex gap-2 mt-2">
                           <Badge variant="secondary">
-                            {event.speaking_mode === "normal" ? "Normal Quotiert" : "Doppel Quotiert"}
+                            {event.speaking_mode === "normal" ? "Normal Quotiert" : event.speaking_mode === "doppel" ? "Doppel Quotiert" : "Einfach Quotiert"}
                           </Badge>
                           <Badge variant="outline" className="font-mono">
                             {event.id.slice(0, 8).toUpperCase()}

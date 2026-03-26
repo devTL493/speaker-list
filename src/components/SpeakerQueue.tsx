@@ -748,7 +748,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
     toast({
       title: "Redeliste neu sortiert",
-      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : "Doppel"} Quotiert neu sortiert`,
+      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : speakingMode === "doppel" ? "Doppel" : "Einfach"} Quotiert neu sortiert`,
     });
   };
 
