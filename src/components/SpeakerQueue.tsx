@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -202,29 +202,30 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
   const isHost = participant?.role === "host";
 
+  // Hoisted outside useEffect so handleDragEnd can call it directly
+  const fetchQueue = useCallback(async () => {
+    const { data, error } = await supabase
+      .from("queue_entries")
+      .select(`
+        id,
+        position,
+        has_spoken,
+        is_speaking,
+        participant:participants(id, name, gender)
+      `)
+      .eq("event_id", eventId)
+      .order("position");
+
+    if (error) {
+      console.error("Error fetching queue:", error);
+      return;
+    }
+
+    setQueue(data as any);
+  }, [eventId]);
+
   useEffect(() => {
     if (!eventId) return;
-
-    const fetchQueue = async () => {
-      const { data, error } = await supabase
-        .from("queue_entries")
-        .select(`
-          id,
-          position,
-          has_spoken,
-          is_speaking,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .order("position");
-
-      if (error) {
-        console.error("Error fetching queue:", error);
-        return;
-      }
-
-      setQueue(data as any);
-    };
 
     const fetchArchive = async () => {
       const { data, error } = await supabase
@@ -313,11 +314,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             setHasActiveRequest(false);
           }
           
-          // Only reset manual ordering for external changes, not our own drag writes
+          // Only reset manual ordering and refetch for external changes.
+          // During our own drag writes we skip fetchQueue entirely — handleDragEnd
+          // calls it once after all positions are written.
           if (!isDraggingRef.current) {
             setIsManuallyOrdered(false);
+            fetchQueue();
           }
-          fetchQueue();
         }
       )
       .subscribe((status) => {
@@ -402,7 +405,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       supabase.removeChannel(requestsChannel);
       supabase.removeChannel(participantsChannel);
     };
-  }, [eventId, participant]);
+  }, [eventId, participant, fetchQueue]);
 
   // Comprehensive timer cleanup when queue becomes empty
   useEffect(() => {
@@ -459,7 +462,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       if (error) console.error("Error updating position:", error);
     }
 
+    // All DB writes done — release the guard, then do ONE sync fetch
+    // so the queue reflects the now-correct positions from the DB.
     isDraggingRef.current = false;
+    await fetchQueue();
   };
 
   const handleStartSpeaking = async (entryId: string) => {
