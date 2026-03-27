@@ -863,6 +863,34 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     }
   };
 
+  const handleRemoveSelf = async () => {
+    if (!participant) return;
+    const sessionToken = localStorage.getItem(`session_token_${eventId}`);
+    if (!sessionToken) return;
+
+    try {
+      const { error } = await supabase.rpc("remove_self_from_queue", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
+
+      if (error) throw error;
+
+      setRemoveSelfConfirmOpen(false);
+      toast({
+        title: "Von der Redeliste entfernt",
+        description: "Du wurdest erfolgreich von der Redeliste entfernt.",
+      });
+    } catch (error) {
+      console.error("Error removing self from queue:", error);
+      toast({
+        title: "Fehler",
+        description: "Du konntest nicht von der Redeliste entfernt werden.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleApproveRequest = async (requestId: string, participantId: string) => {
     try {
       // Optimistically remove from UI immediately
