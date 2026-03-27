@@ -1305,20 +1305,33 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                 unifiedQueue.map((item) => {
                   if (item.type === 'confirmed') {
                     const entry = item.data as QueueEntry;
+                    const isSelf = participant && entry.participant.id === participant.id;
                     return (
                       <div
                         key={entry.id}
-                        className="flex items-center gap-3 p-3 bg-accent/50 rounded-lg"
+                        className={`flex items-center gap-3 p-3 rounded-lg ${isSelf ? 'bg-primary/10 border border-primary/30' : 'bg-accent/50'}`}
                       >
                         <span className="text-sm font-bold text-muted-foreground w-6">
                           #{item.position}
                         </span>
                         <div className="flex-1">
-                          <p className="font-medium">{entry.participant.name}</p>
+                          <p className="font-medium">{entry.participant.name} {isSelf && <span className="text-xs text-muted-foreground">(Du)</span>}</p>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
                         </div>
+                        {isSelf && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => setRemoveSelfConfirmOpen(true)}
+                            className="h-8 px-2"
+                            title="Von der Redeliste entfernen"
+                          >
+                            <LogOut className="h-3 w-3 sm:mr-1" />
+                            <span className="hidden sm:inline text-xs">Verlassen</span>
+                          </Button>
+                        )}
                       </div>
                     );
                   } else {
