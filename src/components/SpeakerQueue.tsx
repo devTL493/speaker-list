@@ -1435,6 +1435,23 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         )}
 
       </CardContent>
+
+      <AlertDialog open={removeSelfConfirmOpen} onOpenChange={setRemoveSelfConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Von der Redeliste entfernen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Möchtest du dich wirklich von der Redeliste entfernen? Du kannst dich danach erneut anmelden.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRemoveSelf} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Ja, entfernen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
