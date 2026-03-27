@@ -203,6 +203,19 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
   const isHost = participant?.role === "host";
 
+  // Stable self-identity: use participant prop first, fallback to localStorage
+  const selfParticipantId = useMemo(() => {
+    if (participant?.id) return participant.id;
+    try {
+      const stored = localStorage.getItem(`participant_${eventId}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return parsed.id || null;
+      }
+    } catch { /* ignore parse errors */ }
+    return null;
+  }, [participant?.id, eventId]);
+
   // Hoisted outside useEffect so handleDragEnd can call it directly
   const fetchQueue = useCallback(async () => {
     const { data, error } = await supabase
