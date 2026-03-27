@@ -1,69 +1,70 @@
 
-## Deep Root Cause Analysis
 
-Reading the full component carefully reveals **two remaining bugs** that completely defeat the drag override despite previous fixes.
+## Analysis
 
----
+### Issue 1: Speaker view not updating dynamically
 
-### Bug 1 — `handleDragEnd` operates on `queue` (raw DB rows), but `unifiedQueue` is what's displayed (CRITICAL)
+The realtime subscriptions are set up, but there are two problems:
 
-`handleDragEnd` reorders the raw `queue` state via `arrayMove`. But the **rendered list** is built from `unifiedQueue`, which is derived from `upcomingQueue` (a `.filter()` of `queue`) passed through `sortByPosition` or `sortByQuotaRules`.
+**Bug A** — `speaking_requests` table has default `REPLICA IDENTITY` (primary key only). When a request is deleted via the `delete_speaking_request` RPC, the realtime DELETE payload only contains `{ old: { id: "..." } }` — `participant_id` is NOT included. So the guard at line 365-368 that checks `payload.old?.participant_id === participant.id` never matches. The speaker relies on `checkActiveRequest()` (line 373) which queries the DB, but this is async and may not trigger a visible state change if the component doesn't re-render quickly.
 
-When `isManuallyOrdered === true`, `sortByPosition` sorts by `(item.data as QueueEntry).position`. But `position` here is the value from the `queue` state — **the original DB value, not the reordered index**. The `arrayMove` in `handleDragEnd` only changes the array order, it does not update the `.position` field of each item in the `queue` state.
+**Bug B** — The "Redewunsch anmelden" button (line 1168) shows whenever `!hasActiveRequest`, even if the speaker is already in the queue. After acceptance, the speaker sees both their queue position AND the button to request again. There's no check for "am I already in the queue?"
 
-So after a drag:
-- `queue` is reordered array (correct order in memory)
-- Each item's `.position` field is still the old DB value (e.g., 1, 2, 3 unchanged until `fetchQueue` completes)
-- `sortByPosition` sorts by `.position` → re-applies the old order visually
+**Bug C** — No feedback to the speaker about whether their request was accepted or rejected. Both outcomes look the same — the pending banner disappears.
 
-**The DB writes are sequential (await in loop)**, so `fetchQueue()` at the end brings back correct positions. But between the drag and the fetch completing, the display snaps back to old order every render.
+### Issue 2: Speakers can't remove themselves from the queue
 
-### Bug 2 — `participantsChannel` realtime subscription calls `fetchQueue()` unconditionally (lines 394–395)
-
-```typescript
-const participantsChannel = supabase
-  .channel(`participants-speaker-${eventId}`)
-  .on("postgres_changes", ..., (payload) => {
-    fetchQueue();          // ← NO isDraggingRef guard here!
-    fetchPendingRequests();
-  })
-```
-
-This channel is NOT guarded by `isDraggingRef`. If any participant change fires while dragging, it will call `fetchQueue()` and overwrite the queue state with DB data mid-drag. This is a separate, unguarded path.
-
-### Bug 3 — `handleMarkSpoken` and `handleRemoveFromQueue` both call `reorder_queue` RPC AND then directly set queue state (lines 638, 726)
-
-These operations reset `isManuallyOrdered` indirectly because they fetch the fresh queue directly and call `setQueue(updatedQueue)`, which sets the queue to positions from the DB (which at that point are algorithm-sorted after `reorder_queue` ran). This is fine for those operations themselves — but it means `isManuallyOrdered` is now stale `true` while the data underneath is algorithm-sorted, causing visual glitches if the host then drags again without clicking "Neu sortieren" first. **Fix**: call `setIsManuallyOrdered(false)` in both handlers after the direct queue fetch.
+Currently `handleRemoveFromQueue` and `delete_queue_entry` RPC both require host authorization. Speakers have no way to leave the queue.
 
 ---
 
-## The Real Fix
+## Plan
 
-### Fix 1 — Update `.position` fields locally in `handleDragEnd` immediately after `arrayMove`
+### 1. Fix realtime for speaker requests (DB migration)
 
-Instead of waiting for `fetchQueue()` to assign correct positions, update the position field of each item in the reordered array right away. This ensures `sortByPosition` reads the correct values during render:
+Set `REPLICA IDENTITY FULL` on `speaking_requests` so DELETE payloads include all columns (especially `participant_id`).
 
-```typescript
-const reorderedQueue = arrayMove(queue, oldIndex, newIndex)
-  .map((item, i) => ({ ...item, position: i + 1 }));
+### 2. Add speaker feedback on request acceptance/rejection
+
+In the `queue_entries` realtime callback — when an INSERT matches the current participant's ID, show a toast "Du wurdest zur Redeliste hinzugefügt".
+
+In the `speaking_requests` realtime callback — when a DELETE fires and the speaker's `hasActiveRequest` was true but `checkActiveRequest` returns false AND the speaker is NOT in the queue, show a toast "Dein Redewunsch wurde abgelehnt".
+
+### 3. Hide "Redewunsch anmelden" when speaker is already in queue
+
+Add a derived boolean `isInQueue` that checks if the current participant is in the `queue` state. Only show the button when `!hasActiveRequest && !isInQueue`.
+
+### 4. Create `remove_self_from_queue` RPC (DB migration)
+
+New SECURITY DEFINER function that verifies the caller's session token and only allows deleting their OWN queue entry:
+
+```sql
+CREATE OR REPLACE FUNCTION public.remove_self_from_queue(
+  p_event_id uuid, p_session_token text
+) RETURNS void ...
 ```
 
-Now `sortByPosition` will correctly display the dragged order during the write loop.
+- Verifies session token → gets participant_id
+- Deletes the queue entry where `participant_id` matches AND `event_id` matches
+- Calls `reorder_queue` internally (using a host token is not needed since this is SECURITY DEFINER)
 
-### Fix 2 — Guard `participantsChannel` callback with `isDraggingRef`
+Actually, `reorder_queue` requires a host token. So the self-removal function will just delete the entry and renumber positions directly without calling `reorder_queue`.
 
-```typescript
-(payload) => {
-  if (!isDraggingRef.current) {
-    fetchQueue();
-  }
-  fetchPendingRequests();
-}
-```
+### 5. Add self-remove UI for speakers
 
-### Fix 3 — Reset `isManuallyOrdered` after `handleMarkSpoken` and `handleRemoveFromQueue` set queue from DB
+In the speaker (non-host) queue view (line 1277), when the entry matches the current participant:
+- Show a red "Verlassen" button
+- Clicking opens an AlertDialog: "Möchtest du dich wirklich von der Redeliste entfernen?"
+- On confirm, call `remove_self_from_queue` RPC
+- Realtime handles UI updates for both speaker and host
 
-After the direct `setQueue(updatedQueue)` calls in both handlers, add `setIsManuallyOrdered(false)`.
+### 6. Add `handleRemoveSelf` handler
+
+New async function that:
+- Gets session token from localStorage
+- Calls `remove_self_from_queue` RPC
+- Shows success/error toast
+- Realtime subscription handles queue refresh automatically
 
 ---
 
@@ -71,6 +72,6 @@ After the direct `setQueue(updatedQueue)` calls in both handlers, add `setIsManu
 
 | File | Change |
 |------|--------|
-| `src/components/SpeakerQueue.tsx` | Fix 1: update `.position` fields inline in `handleDragEnd`; Fix 2: guard `participantsChannel` with `isDraggingRef`; Fix 3: reset `isManuallyOrdered` in `handleMarkSpoken` and `handleRemoveFromQueue` |
+| DB migration | `REPLICA IDENTITY FULL` on `speaking_requests`; new `remove_self_from_queue` RPC |
+| `src/components/SpeakerQueue.tsx` | Add `isInQueue` check; speaker feedback toasts; self-remove button with AlertDialog; `handleRemoveSelf` handler |
 
-No DB migration needed.
