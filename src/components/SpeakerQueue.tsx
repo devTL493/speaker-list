@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -202,6 +202,19 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   );
 
   const isHost = participant?.role === "host";
+
+  // Stable self-identity: use participant prop first, fallback to localStorage
+  const selfParticipantId = useMemo(() => {
+    if (participant?.id) return participant.id;
+    try {
+      const stored = localStorage.getItem(`participant_${eventId}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        return parsed.id || null;
+      }
+    } catch { /* ignore parse errors */ }
+    return null;
+  }, [participant?.id, eventId]);
 
   // Hoisted outside useEffect so handleDragEnd can call it directly
   const fetchQueue = useCallback(async () => {
@@ -864,8 +877,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   };
 
   const handleRemoveSelf = async () => {
-    if (!participant) return;
-    const sessionToken = localStorage.getItem(`session_token_${eventId}`);
+    if (!selfParticipantId) return;
+    // Fix: read session token from the correct localStorage key
+    const stored = localStorage.getItem(`participant_${eventId}`);
+    const sessionToken = stored ? JSON.parse(stored).session_token : null;
     if (!sessionToken) return;
 
     try {
@@ -1196,33 +1211,39 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       <CardContent className="space-y-3">
         {!showArchive ? (
           <>
-            {currentSpeaker && (
-              <div className="p-3 sm:p-4 bg-primary/10 rounded-lg border-2 border-primary">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-primary">Spricht gerade</p>
-                    <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
-                    <Badge variant="default" className="text-sm mt-1">
-                      {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                    </Badge>
+            {currentSpeaker && (() => {
+              const isSelfSpeaking = selfParticipantId && currentSpeaker.participant.id === selfParticipantId;
+              return (
+                <div className={`p-3 sm:p-4 rounded-lg border-2 ${isSelfSpeaking ? 'bg-blue-500/15 dark:bg-blue-400/20 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/30 shadow-lg shadow-blue-500/20' : 'bg-primary/10 border-primary'}`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-primary">Spricht gerade</p>
+                      <p className="text-lg font-semibold">
+                        {currentSpeaker.participant.name}
+                        {isSelfSpeaking && <Badge className="ml-2 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}
+                      </p>
+                      <Badge variant="default" className="text-sm mt-1">
+                        {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                      </Badge>
+                    </div>
+                    {isHost && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id, currentSpeaker.participant.name)}
+                        className="h-9 px-3"
+                        disabled={loadingButtons[`mark-${currentSpeaker.id}`]}
+                      >
+                        <Check className="h-4 w-4 mr-2" />
+                        Fertig
+                      </Button>
+                    )}
                   </div>
-                  {isHost && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id, currentSpeaker.participant.name)}
-                      className="h-9 px-3"
-                      disabled={loadingButtons[`mark-${currentSpeaker.id}`]}
-                    >
-                      <Check className="h-4 w-4 mr-2" />
-                      Fertig
-                    </Button>
-                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
-            {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === participant.id && !e.has_spoken) && (
+            {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === (selfParticipantId || participant.id) && !e.has_spoken) && (
               <Button 
                 onClick={handleRequestToSpeak} 
                 className="w-full"
@@ -1334,8 +1355,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                 unifiedQueue.map((item) => {
                   if (item.type === 'confirmed') {
                     const entry = item.data as QueueEntry;
-                    const isSelf = participant && entry.participant.id === participant.id;
-                    console.log('[SpeakerQueue] isSelf check:', { participantId: participant?.id, entryParticipantId: entry.participant.id, isSelf: !!isSelf });
+                    const isSelf = !!selfParticipantId && entry.participant.id === selfParticipantId;
                     return (
                       <div
                         key={entry.id}
@@ -1345,7 +1365,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                           #{item.position}
                         </span>
                         <div className="flex-1">
-                          <p className="font-medium">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">🟢 Du</Badge>}</p>
+                          <p className="font-medium">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}</p>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
