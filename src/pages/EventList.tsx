@@ -2,7 +2,14 @@ import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -33,7 +40,7 @@ export default function EventList() {
     title: "",
     description: "",
     hostPassword: "",
-    speakingMode: "normal" as "normal" | "doppel" | "einfach"
+    speakingMode: "normal" as "normal" | "doppel" | "einfach",
   });
 
   useEffect(() => {
@@ -42,13 +49,13 @@ export default function EventList() {
 
   const fetchEvents = async () => {
     const { data, error } = await supabase.from("events_public").select("*").order("created_at", {
-      ascending: false
+      ascending: false,
     });
     if (error) {
       toast({
         title: "Fehler",
         description: "Veranstaltungen konnten nicht geladen werden",
-        variant: "destructive"
+        variant: "destructive",
       });
       return;
     }
@@ -62,12 +69,12 @@ export default function EventList() {
     const title = formData.title.trim();
     const description = formData.description?.trim();
     const hostPassword = formData.hostPassword.trim();
-    
+
     if (!title || title.length > 200) {
       toast({
         title: "Validierungsfehler",
         description: "Titel muss zwischen 1 und 200 Zeichen lang sein",
-        variant: "destructive"
+        variant: "destructive",
       });
       return;
     }
@@ -75,7 +82,7 @@ export default function EventList() {
       toast({
         title: "Validierungsfehler",
         description: "Beschreibung darf maximal 1000 Zeichen lang sein",
-        variant: "destructive"
+        variant: "destructive",
       });
       return;
     }
@@ -83,7 +90,7 @@ export default function EventList() {
       toast({
         title: "Validierungsfehler",
         description: "Bitte bestätigen Sie das Host-Passwort",
-        variant: "destructive"
+        variant: "destructive",
       });
       return;
     }
@@ -91,37 +98,37 @@ export default function EventList() {
       toast({
         title: "Validierungsfehler",
         description: "Host-Passwort muss zwischen 4 und 50 Zeichen lang sein",
-        variant: "destructive"
+        variant: "destructive",
       });
       return;
     }
-    
+
     const { data, error } = await supabase.rpc("create_event_secure", {
       p_title: title,
       p_description: description || null,
       p_host_password: hostPassword,
-      p_speaking_mode: formData.speakingMode
+      p_speaking_mode: formData.speakingMode,
     });
-    
+
     if (error) {
       toast({
         title: "Fehler",
         description: "Veranstaltung konnte nicht erstellt werden",
-        variant: "destructive"
+        variant: "destructive",
       });
       return;
     }
-    
+
     toast({
       title: "Erfolg",
-      description: "Veranstaltung erfolgreich erstellt"
+      description: "Veranstaltung erfolgreich erstellt",
     });
     setOpen(false);
     setFormData({
       title: "",
       description: "",
       hostPassword: "",
-      speakingMode: "normal"
+      speakingMode: "normal",
     });
     setHostPasswordValid(false);
     fetchEvents();
@@ -130,14 +137,14 @@ export default function EventList() {
 
   const handleJoinByCode = (e: React.FormEvent) => {
     e.preventDefault();
-    const matchedEvent = events.find(event => event.id.toLowerCase().startsWith(eventCode.toLowerCase()));
+    const matchedEvent = events.find((event) => event.id.toLowerCase().startsWith(eventCode.toLowerCase()));
     if (matchedEvent) {
       navigate(`/event/${matchedEvent.id}`);
     } else {
       toast({
         title: "Fehler",
         description: "Veranstaltung mit diesem Code nicht gefunden",
-        variant: "destructive"
+        variant: "destructive",
       });
     }
   };
@@ -153,9 +160,7 @@ export default function EventList() {
           <div className="flex justify-between items-center">
             <div>
               <h1 className="text-4xl font-bold">Redelisten-Verwaltung</h1>
-              <p className="text-muted-foreground mt-2">
-                Verwalten Sie Redebeiträge mit Quotierungssystemen für produktive Diskussionen
-              </p>
+              <p className="text-muted-foreground mt-2">Quotierungssystem für produktive Diskussionen</p>
             </div>
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
@@ -167,34 +172,36 @@ export default function EventList() {
               <DialogContent>
                 <DialogHeader>
                   <DialogTitle>Neue Veranstaltung erstellen</DialogTitle>
-                  <DialogDescription>
-                    Richten Sie eine neue Redeliste für Ihre Diskussion ein
-                  </DialogDescription>
+                  <DialogDescription>Richten Sie eine neue Redeliste für Ihre Diskussion ein</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleCreateEvent} className="space-y-4">
                   <div>
                     <Label htmlFor="title">Veranstaltungstitel *</Label>
-                    <Input 
-                      id="title" 
-                      required 
-                      value={formData.title} 
-                      onChange={e => setFormData({
-                        ...formData,
-                        title: e.target.value
-                      })} 
-                      placeholder="Klimaschutz-Diskussion" 
+                    <Input
+                      id="title"
+                      required
+                      value={formData.title}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          title: e.target.value,
+                        })
+                      }
+                      placeholder="Klimaschutz-Diskussion"
                     />
                   </div>
                   <div>
                     <Label htmlFor="description">Beschreibung</Label>
-                    <Textarea 
-                      id="description" 
-                      value={formData.description} 
-                      onChange={e => setFormData({
-                        ...formData,
-                        description: e.target.value
-                      })} 
-                      placeholder="Kurze Beschreibung des Diskussionsthemas" 
+                    <Textarea
+                      id="description"
+                      value={formData.description}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          description: e.target.value,
+                        })
+                      }
+                      placeholder="Kurze Beschreibung des Diskussionsthemas"
                     />
                   </div>
                   <PasswordWithConfirmation
@@ -213,28 +220,34 @@ export default function EventList() {
                   />
                   <div>
                     <Label htmlFor="speakingMode">Redemodus *</Label>
-                    <Select 
-                      value={formData.speakingMode} 
-                      onValueChange={(value: "normal" | "doppel" | "einfach") => setFormData({
-                        ...formData,
-                        speakingMode: value
-                      })}
+                    <Select
+                      value={formData.speakingMode}
+                      onValueChange={(value: "normal" | "doppel" | "einfach") =>
+                        setFormData({
+                          ...formData,
+                          speakingMode: value,
+                        })
+                      }
                     >
                       <SelectTrigger>
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
                         <SelectItem value="normal">Normal Quotiert (Wechselndes Geschlecht)</SelectItem>
-                        <SelectItem value="doppel">Doppel Quotiert (Geschlecht + Erstredner*innen-Priorität)</SelectItem>
-                        <SelectItem value="einfach">Einfach Quotiert (FLINTA zuerst, dann nach Redehäufigkeit)</SelectItem>
+                        <SelectItem value="doppel">
+                          Doppel Quotiert (Geschlecht + Erstredner*innen-Priorität)
+                        </SelectItem>
+                        <SelectItem value="einfach">
+                          Einfach Quotiert (FLINTA zuerst, dann nach Redehäufigkeit)
+                        </SelectItem>
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground mt-1">
                       {formData.speakingMode === "normal"
                         ? "FLINTA und männliche Redner*innen wechseln sich ab"
                         : formData.speakingMode === "doppel"
-                        ? "FLINTA Erstredner*innen priorisiert, dann männliche Erstredner"
-                        : "FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)"}
+                          ? "FLINTA Erstredner*innen priorisiert, dann männliche Erstredner"
+                          : "FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)"}
                     </p>
                   </div>
                   <Button type="submit" className="w-full" disabled={!hostPasswordValid}>
@@ -250,12 +263,12 @@ export default function EventList() {
               <div className="flex gap-4 items-end">
                 <div className="flex-1">
                   <Label htmlFor="event-code">Mit Veranstaltungs-Code beitreten</Label>
-                  <Input 
-                    id="event-code" 
-                    value={eventCode} 
-                    onChange={e => setEventCode(e.target.value)} 
-                    placeholder="z.B. ABC12345" 
-                    className="font-mono" 
+                  <Input
+                    id="event-code"
+                    value={eventCode}
+                    onChange={(e) => setEventCode(e.target.value)}
+                    placeholder="z.B. ABC12345"
+                    className="font-mono"
                   />
                 </div>
                 <Button onClick={handleJoinByCode} disabled={!eventCode}>
@@ -273,29 +286,27 @@ export default function EventList() {
                 <Calendar className="h-5 w-5" />
                 Aktive Veranstaltungen
               </CardTitle>
-              <CardDescription>
-                Klicken Sie auf eine Veranstaltung, um beizutreten
-              </CardDescription>
+              <CardDescription>Klicken Sie auf eine Veranstaltung, um beizutreten</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
-                {events.map(event => (
-                  <div 
-                    key={event.id} 
-                    onClick={() => navigate(`/event/${event.id}`)} 
+                {events.map((event) => (
+                  <div
+                    key={event.id}
+                    onClick={() => navigate(`/event/${event.id}`)}
                     className="p-4 border rounded-lg hover:bg-accent/50 cursor-pointer transition-colors"
                   >
                     <div className="flex justify-between items-start">
                       <div className="flex-1">
                         <h3 className="font-semibold text-lg">{event.title}</h3>
-                        {event.description && (
-                          <p className="text-sm text-muted-foreground mt-1">
-                            {event.description}
-                          </p>
-                        )}
+                        {event.description && <p className="text-sm text-muted-foreground mt-1">{event.description}</p>}
                         <div className="flex gap-2 mt-2">
                           <Badge variant="secondary">
-                            {event.speaking_mode === "normal" ? "Normal Quotiert" : event.speaking_mode === "doppel" ? "Doppel Quotiert" : "Einfach Quotiert"}
+                            {event.speaking_mode === "normal"
+                              ? "Normal Quotiert"
+                              : event.speaking_mode === "doppel"
+                                ? "Doppel Quotiert"
+                                : "Einfach Quotiert"}
                           </Badge>
                           <Badge variant="outline" className="font-mono">
                             {event.id.slice(0, 8).toUpperCase()}
@@ -319,16 +330,22 @@ export default function EventList() {
           <CardContent className="space-y-4">
             <div>
               <h3 className="font-semibold mb-2">1. Veranstaltung erstellen</h3>
-              <p className="text-sm text-muted-foreground">Klickt auf "Veranstaltung erstellen", um eine neue Diskussion mit Ihrem bevorzugten Redemodus einzurichten</p>
+              <p className="text-sm text-muted-foreground">
+                Klickt auf "Veranstaltung erstellen", um eine neue Diskussion mit Ihrem bevorzugten Redemodus
+                einzurichten
+              </p>
             </div>
             <div>
               <h3 className="font-semibold mb-2">2. Als Host oder Redner*in beitreten</h3>
-              <p className="text-sm text-muted-foreground">Teilnehmende wählen ihre Rolle und ihr Geschlecht. Hosts benötigen das Veranstaltungspasswort.</p>
+              <p className="text-sm text-muted-foreground">
+                Teilnehmende wählen ihre Rolle und ihr Geschlecht. Hosts benötigen das Veranstaltungspasswort.
+              </p>
             </div>
             <div>
               <h3 className="font-semibold mb-2">3. Redeliste verwalten</h3>
               <p className="text-sm text-muted-foreground">
-                Hosts können Redner*innen neu ordnen, hinzufügen oder entfernen. Die Liste wird in Echtzeit für alle aktualisiert.
+                Hosts können Redner*innen neu ordnen, hinzufügen oder entfernen. Die Liste wird in Echtzeit für alle
+                aktualisiert.
               </p>
             </div>
             <div>
@@ -338,7 +355,8 @@ export default function EventList() {
                   <strong>Normal Quotiert:</strong> FLINTA und männliche Redner*innen wechseln sich ab
                 </li>
                 <li>
-                  <strong>Doppelt Quotiert:</strong> FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung → Männliche Wiederholung
+                  <strong>Doppelt Quotiert:</strong> FLINTA Erstredner*innen → Männliche Erstredner → FLINTA
+                  Wiederholung → Männliche Wiederholung
                 </li>
               </ul>
             </div>
@@ -347,10 +365,10 @@ export default function EventList() {
 
         {/* Admin Access Footer */}
         <div className="mt-6 pt-6 border-t text-center">
-          <Button 
-            variant="ghost" 
-            size="sm" 
-            onClick={() => navigate('/admin')} 
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => navigate("/admin")}
             className="text-muted-foreground hover:text-foreground"
           >
             Admin-Bereich
