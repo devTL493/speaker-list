@@ -1,93 +1,79 @@
 
+## Rebuild speaker self-highlighting
 
-## Rebuild Speaker Self-Highlighting
+### What I found
+The current implementation is not reliable enough to keep:
 
-### Root Cause Assessment
+1. Self-highlighting is tied directly to the `participant` prop inside the rendered queue row.
+2. The queue UI only highlights entries in `upcomingQueue`, so the user is not identified consistently across all speaker states.
+3. There is already a related bug nearby: `handleRemoveSelf` reads `session_token_${eventId}`, but the join flow stores the token inside `participant_${eventId}`. That means the self-remove flow can silently fail even when the button appears.
+4. The debug logs that were supposed to prove matching are not showing up in the captured console, so the current approach is not giving trustworthy runtime visibility.
 
-After deep code review and runtime testing, the `isSelf` logic at line 1337 is **structurally correct**: it compares `entry.participant.id` (from Supabase join) with `participant.id` (from prop). Both reference the same `participants` table UUID.
+### Rebuild approach
+Instead of patching the existing row-level comparison again, rebuild the feature around a single, explicit “current user identity” source.
 
-However, two potential failure modes exist:
+#### 1. Create a stable self identity
+In `SpeakerQueue.tsx`, derive a `selfParticipantId` once from:
+- `participant?.id`
+- fallback to `localStorage.participant_${eventId}`
 
-1. **Styling too subtle in dark mode**: `bg-primary/20` with primary = `hsl(210, 40%, 98%)` produces near-invisible white-at-20%-opacity on a dark background. The borders may also blend in.
-2. **Possible stale `participant` prop**: If `participant` is null during initial render and the queue renders before the join dialog closes, no entry highlights.
+This removes dependence on transient render timing and makes self-detection robust after reloads and realtime updates.
 
-### Plan — Rebuild with explicit debug logging + high-contrast styling
+#### 2. Centralize self state
+Create reusable derived state such as:
+- `selfQueueEntry`
+- `isSelfInQueue`
+- `isSelfCurrentSpeaker`
 
-#### 1. Add debug logging to verify `isSelf` evaluation
+Then use these values everywhere instead of recalculating `participant && entry.participant.id === participant.id` inline.
 
-In the non-host queue rendering branch (~line 1334), add a `console.log` that logs `participant?.id` and each `entry.participant.id` comparison, so we can verify at runtime whether matching occurs.
+#### 3. Highlight self in all relevant states
+Rebuild the speaker-facing UI so the user can always identify themselves:
+- if currently speaking: show a clear self marker in the “Spricht gerade” card
+- if in upcoming queue: highlight their row strongly
+- if they have a pending request: keep the pending state visually distinct
+- if they are not in queue: show the normal “Redewunsch anmelden” action
 
-#### 2. Replace subtle styling with high-contrast approach
+#### 4. Make the highlight unmistakable
+Replace the subtle theme-relative styling with a dedicated self style that is visible in dark mode:
+- strong tinted background
+- thick colored border / left accent
+- high-contrast “Du” badge
+- optional helper text like “Dein Platz”
 
-Instead of relying on opacity-based primary color variants that are nearly invisible in dark mode, use **explicit color classes** that work in both themes:
+This should be implemented as one consistent visual pattern, not ad-hoc class strings in multiple places.
 
-```
-isSelf styling:
-- bg-blue-500/20 dark:bg-blue-400/20 (visible blue tint in both modes)
-- border-2 border-blue-500 dark:border-blue-400
-- border-l-4 border-l-blue-500 dark:border-l-blue-400
-- shadow-lg shadow-blue-500/20
-- ring-2 ring-blue-500/30
-```
+#### 5. Fix self-remove as part of the rebuild
+Update the self-remove flow to use the same stored participant session source as the rest of the app, so the action actually works for speakers.
 
-The "(Du)" badge:
-- `bg-blue-500 text-white` (always visible regardless of theme)
+#### 6. Remove temporary debug noise
+Do not keep the current console logging approach. If a small runtime fallback is needed, keep it minimal and only for actual error states.
 
-#### 3. Add null guard with explicit early-return log
+### Files to update
+- `src/components/SpeakerQueue.tsx` — rebuild self identity derivation, self-state helpers, speaker-facing rendering, and self-remove token lookup
 
-Wrap the `isSelf` check with a guard that logs when `participant` is null, so we can detect this failure case.
+### Expected result
+After this rebuild:
+- the speaker is always clearly identifiable in their own queue view
+- the highlight still works after refresh / realtime updates
+- the speaker can remove themselves reliably
+- the UI is simpler and less fragile than the current inline-comparison version
 
-#### 4. Verify the entry renders correctly
+### Technical notes
+```text
+Current fragile pattern:
+  row render -> compare entry.participant.id to participant?.id inline
 
-After changes, add a temporary visible marker — a colored dot or emoji — next to the "(Du)" badge so we can confirm the condition triggers, independent of background color issues.
-
-### Files Changed
-
-|
-
-<lov-plan>
-
-## Rebuild Speaker Self-Highlighting
-
-### Root Cause Assessment
-
-After thorough code review, runtime testing via browser, and database verification, the `isSelf` logic at line 1337 is structurally correct — both IDs reference the `participants` table. However, the styling uses theme-relative colors (`bg-primary/20`, `border-primary/60`) that are nearly invisible in dark mode because `--primary` in dark mode is `hsl(210, 40%, 98%)` (near-white), and 20% opacity of near-white on a dark background is imperceptible.
-
-Additionally, there is no runtime logging to confirm whether `isSelf` ever evaluates to `true`, making it impossible to distinguish "the condition doesn't match" from "the styling is invisible."
-
-### Plan
-
-#### 1. Add diagnostic console.log to verify `isSelf` evaluation
-
-In the non-host rendering branch (~line 1334), log `participant?.id` and each `entry.participant.id` so we can confirm matching occurs at runtime. This log will be removed after verification.
-
-#### 2. Replace theme-relative styling with explicit high-contrast colors
-
-Use hardcoded color classes that are visible in both light and dark themes instead of `primary/20` which is invisible in dark mode:
-
-```
-Self entry:
-  bg-blue-500/15 dark:bg-blue-400/20
-  border-2 border-blue-500 dark:border-blue-400
-  border-l-4 border-l-blue-500 dark:border-l-blue-400
-  shadow-lg shadow-blue-500/20
-
-"Du" Badge:
-  bg-blue-600 text-white text-xs font-bold
-  (always high contrast regardless of theme)
+Rebuilt pattern:
+  resolve selfParticipantId once
+  -> compute selfQueueEntry / self state
+  -> render speaker UI from explicit self state
 ```
 
-Non-self entries keep `bg-accent/50` as before.
-
-#### 3. Add a null-guard log for `participant` prop
-
-If `participant` is null when the queue renders, log a warning. This catches the scenario where the component mounts before the join dialog completes.
-
-### Files Changed
-
-| File | Change |
-|------|--------|
-| `src/components/SpeakerQueue.tsx` | Replace theme-relative `isSelf` styling with explicit blue color classes; add diagnostic logging; update "Du" badge to high-contrast blue/white |
-
-No database migration needed.
-
+```text
+Also fix:
+  handleRemoveSelf currently reads:
+    session_token_${eventId}
+  but join flow stores:
+    participant_${eventId}.session_token
+```
