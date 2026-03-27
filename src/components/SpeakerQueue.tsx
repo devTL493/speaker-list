@@ -877,8 +877,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   };
 
   const handleRemoveSelf = async () => {
-    if (!participant) return;
-    const sessionToken = localStorage.getItem(`session_token_${eventId}`);
+    if (!selfParticipantId) return;
+    // Fix: read session token from the correct localStorage key
+    const stored = localStorage.getItem(`participant_${eventId}`);
+    const sessionToken = stored ? JSON.parse(stored).session_token : null;
     if (!sessionToken) return;
 
     try {
