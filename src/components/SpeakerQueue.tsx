@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock } from "lucide-react";
+import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock, LogOut } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import {
   DndContext,
