@@ -1338,7 +1338,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                     return (
                       <div
                         key={entry.id}
-                        className={`flex items-center gap-3 p-3 rounded-lg ${isSelf ? 'bg-primary/10 border border-primary/30' : 'bg-accent/50'}`}
+                        className={`flex items-center gap-3 p-3 rounded-lg relative ${isSelf ? 'bg-primary/20 border-2 border-primary/60 shadow-md shadow-primary/10 border-l-4 border-l-primary' : 'bg-accent/50'}`}
                       >
                         <span className="text-sm font-bold text-muted-foreground w-6">
                           #{item.position}
