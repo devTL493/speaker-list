@@ -622,6 +622,10 @@ export type Database = {
         }
         Returns: Json
       }
+      remove_self_from_queue: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
       reorder_queue: {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined

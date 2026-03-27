@@ -4,7 +4,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock } from "lucide-react";
+import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archive, UserCheck, UserX, Clock, LogOut } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import {
   DndContext,
@@ -191,6 +191,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [loadingButtons, setLoadingButtons] = useState<Record<string, boolean>>({});
   const [archiveCounts, setArchiveCounts] = useState<Record<string, number>>({});
   const [isManuallyOrdered, setIsManuallyOrdered] = useState(false);
+  const [removeSelfConfirmOpen, setRemoveSelfConfirmOpen] = useState(false);
   const isDraggingRef = useRef(false);
 
   const sensors = useSensors(
@@ -306,12 +307,18 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         (payload) => {
           console.log("Queue change detected:", payload);
           
-          // If current participant was added to queue, clear their request flag
+          // If current participant was added to queue, clear their request flag and notify
           if (payload.eventType === 'INSERT' && 
               participant && 
               payload.new?.participant_id === participant.id) {
             console.log("Current participant added to queue, clearing hasActiveRequest");
             setHasActiveRequest(false);
+            if (participant.role === 'speaker') {
+              toast({
+                title: "Zur Redeliste hinzugefügt",
+                description: "Dein Redewunsch wurde akzeptiert.",
+              });
+            }
           }
           
           // Only reset manual ordering and refetch for external changes.
@@ -361,12 +368,34 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         (payload) => {
           console.log("Request change detected:", payload);
           
-          // If this is a DELETE event for the current participant's request, clear the flag immediately
+          // If this is a DELETE event for the current participant's request, clear the flag
           if (payload.eventType === 'DELETE' && 
               participant && 
               payload.old?.participant_id === participant.id) {
             console.log("Current participant's request was deleted, clearing hasActiveRequest");
             setHasActiveRequest(false);
+            
+            // Check if the speaker was added to queue (accepted) or just rejected
+            if (participant.role === 'speaker') {
+              // Small delay to let the queue INSERT propagate first
+              setTimeout(() => {
+                supabase
+                  .from("queue_entries")
+                  .select("id")
+                  .eq("event_id", eventId)
+                  .eq("participant_id", participant.id)
+                  .eq("has_spoken", false)
+                  .then(({ data }) => {
+                    if (!data || data.length === 0) {
+                      toast({
+                        title: "Redewunsch abgelehnt",
+                        description: "Dein Redewunsch wurde vom Host abgelehnt.",
+                        variant: "destructive",
+                      });
+                    }
+                  });
+              }, 500);
+            }
           }
           
           fetchPendingRequests();
@@ -834,6 +863,34 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     }
   };
 
+  const handleRemoveSelf = async () => {
+    if (!participant) return;
+    const sessionToken = localStorage.getItem(`session_token_${eventId}`);
+    if (!sessionToken) return;
+
+    try {
+      const { error } = await supabase.rpc("remove_self_from_queue", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
+
+      if (error) throw error;
+
+      setRemoveSelfConfirmOpen(false);
+      toast({
+        title: "Von der Redeliste entfernt",
+        description: "Du wurdest erfolgreich von der Redeliste entfernt.",
+      });
+    } catch (error) {
+      console.error("Error removing self from queue:", error);
+      toast({
+        title: "Fehler",
+        description: "Du konntest nicht von der Redeliste entfernt werden.",
+        variant: "destructive",
+      });
+    }
+  };
+
   const handleApproveRequest = async (requestId: string, participantId: string) => {
     try {
       // Optimistically remove from UI immediately
@@ -1165,7 +1222,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               </div>
             )}
 
-            {participant?.role === "speaker" && !hasActiveRequest && (
+            {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === participant.id && !e.has_spoken) && (
               <Button 
                 onClick={handleRequestToSpeak} 
                 className="w-full"
@@ -1277,20 +1334,33 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                 unifiedQueue.map((item) => {
                   if (item.type === 'confirmed') {
                     const entry = item.data as QueueEntry;
+                    const isSelf = participant && entry.participant.id === participant.id;
                     return (
                       <div
                         key={entry.id}
-                        className="flex items-center gap-3 p-3 bg-accent/50 rounded-lg"
+                        className={`flex items-center gap-3 p-3 rounded-lg ${isSelf ? 'bg-primary/10 border border-primary/30' : 'bg-accent/50'}`}
                       >
                         <span className="text-sm font-bold text-muted-foreground w-6">
                           #{item.position}
                         </span>
                         <div className="flex-1">
-                          <p className="font-medium">{entry.participant.name}</p>
+                          <p className="font-medium">{entry.participant.name} {isSelf && <span className="text-xs text-muted-foreground">(Du)</span>}</p>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
                         </div>
+                        {isSelf && (
+                          <Button
+                            size="sm"
+                            variant="destructive"
+                            onClick={() => setRemoveSelfConfirmOpen(true)}
+                            className="h-8 px-2"
+                            title="Von der Redeliste entfernen"
+                          >
+                            <LogOut className="h-3 w-3 sm:mr-1" />
+                            <span className="hidden sm:inline text-xs">Verlassen</span>
+                          </Button>
+                        )}
                       </div>
                     );
                   } else {
@@ -1365,6 +1435,23 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         )}
 
       </CardContent>
+
+      <AlertDialog open={removeSelfConfirmOpen} onOpenChange={setRemoveSelfConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Von der Redeliste entfernen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Möchtest du dich wirklich von der Redeliste entfernen? Du kannst dich danach erneut anmelden.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction onClick={handleRemoveSelf} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
+              Ja, entfernen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Card>
   );
 }
