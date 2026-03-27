@@ -1344,7 +1344,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                           #{item.position}
                         </span>
                         <div className="flex-1">
-                          <p className="font-medium">{entry.participant.name} {isSelf && <span className="text-xs text-muted-foreground">(Du)</span>}</p>
+                          <p className="font-medium">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-primary text-primary-foreground text-xs px-1.5 py-0">Du</Badge>}</p>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
