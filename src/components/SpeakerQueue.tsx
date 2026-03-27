@@ -1335,16 +1335,17 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                   if (item.type === 'confirmed') {
                     const entry = item.data as QueueEntry;
                     const isSelf = participant && entry.participant.id === participant.id;
+                    console.log('[SpeakerQueue] isSelf check:', { participantId: participant?.id, entryParticipantId: entry.participant.id, isSelf: !!isSelf });
                     return (
                       <div
                         key={entry.id}
-                        className={`flex items-center gap-3 p-3 rounded-lg relative ${isSelf ? 'bg-primary/20 border-2 border-primary/60 shadow-md shadow-primary/10 border-l-4 border-l-primary' : 'bg-accent/50'}`}
+                        className={`flex items-center gap-3 p-3 rounded-lg relative ${isSelf ? 'bg-blue-500/15 dark:bg-blue-400/20 border-2 border-blue-500 dark:border-blue-400 border-l-4 border-l-blue-500 dark:border-l-blue-400 shadow-lg shadow-blue-500/20 ring-2 ring-blue-500/30' : 'bg-accent/50'}`}
                       >
                         <span className="text-sm font-bold text-muted-foreground w-6">
                           #{item.position}
                         </span>
                         <div className="flex-1">
-                          <p className="font-medium">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-primary text-primary-foreground text-xs px-1.5 py-0">Du</Badge>}</p>
+                          <p className="font-medium">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">🟢 Du</Badge>}</p>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
