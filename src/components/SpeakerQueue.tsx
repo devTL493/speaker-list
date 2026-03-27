@@ -306,12 +306,18 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         (payload) => {
           console.log("Queue change detected:", payload);
           
-          // If current participant was added to queue, clear their request flag
+          // If current participant was added to queue, clear their request flag and notify
           if (payload.eventType === 'INSERT' && 
               participant && 
               payload.new?.participant_id === participant.id) {
             console.log("Current participant added to queue, clearing hasActiveRequest");
             setHasActiveRequest(false);
+            if (participant.role === 'speaker') {
+              toast({
+                title: "Zur Redeliste hinzugefügt",
+                description: "Dein Redewunsch wurde akzeptiert.",
+              });
+            }
           }
           
           // Only reset manual ordering and refetch for external changes.
