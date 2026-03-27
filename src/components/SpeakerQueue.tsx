@@ -1243,7 +1243,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               );
             })()}
 
-            {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === participant.id && !e.has_spoken) && (
+            {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === (selfParticipantId || participant.id) && !e.has_spoken) && (
               <Button 
                 onClick={handleRequestToSpeak} 
                 className="w-full"
