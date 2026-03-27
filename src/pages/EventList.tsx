@@ -159,7 +159,7 @@ export default function EventList() {
         <div className="flex flex-col gap-6 mb-8">
           <div className="flex justify-between items-center">
             <div>
-              <h1 className="text-4xl font-bold">Redelisten-Verwaltung</h1>
+              <h1 className="text-4xl font-bold">Quotierungssystem</h1>
               <p className="text-muted-foreground mt-2">Quotierungssystem für produktive Diskussionen</p>
             </div>
             <Dialog open={open} onOpenChange={setOpen}>
