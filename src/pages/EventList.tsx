@@ -358,6 +358,10 @@ export default function EventList() {
                   <strong>Doppelt Quotiert:</strong> FLINTA Erstredner*innen → Männliche Erstredner → FLINTA
                   Wiederholung → Männliche Wiederholung
                 </li>
+                <li>
+                  <strong>Einfach Quotiert:</strong> FLINTA Erstredner*innen → Männliche Erstredner → FLINTA
+                  Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)
+                </li>
               </ul>
             </div>
           </CardContent>
