@@ -367,12 +367,34 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         (payload) => {
           console.log("Request change detected:", payload);
           
-          // If this is a DELETE event for the current participant's request, clear the flag immediately
+          // If this is a DELETE event for the current participant's request, clear the flag
           if (payload.eventType === 'DELETE' && 
               participant && 
               payload.old?.participant_id === participant.id) {
             console.log("Current participant's request was deleted, clearing hasActiveRequest");
             setHasActiveRequest(false);
+            
+            // Check if the speaker was added to queue (accepted) or just rejected
+            if (participant.role === 'speaker') {
+              // Small delay to let the queue INSERT propagate first
+              setTimeout(() => {
+                supabase
+                  .from("queue_entries")
+                  .select("id")
+                  .eq("event_id", eventId)
+                  .eq("participant_id", participant.id)
+                  .eq("has_spoken", false)
+                  .then(({ data }) => {
+                    if (!data || data.length === 0) {
+                      toast({
+                        title: "Redewunsch abgelehnt",
+                        description: "Dein Redewunsch wurde vom Host abgelehnt.",
+                        variant: "destructive",
+                      });
+                    }
+                  });
+              }, 500);
+            }
           }
           
           fetchPendingRequests();
