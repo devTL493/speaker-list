@@ -1211,31 +1211,37 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       <CardContent className="space-y-3">
         {!showArchive ? (
           <>
-            {currentSpeaker && (
-              <div className="p-3 sm:p-4 bg-primary/10 rounded-lg border-2 border-primary">
-                <div className="flex items-center justify-between">
-                  <div className="flex-1">
-                    <p className="text-sm font-medium text-primary">Spricht gerade</p>
-                    <p className="text-lg font-semibold">{currentSpeaker.participant.name}</p>
-                    <Badge variant="default" className="text-sm mt-1">
-                      {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
-                    </Badge>
+            {currentSpeaker && (() => {
+              const isSelfSpeaking = selfParticipantId && currentSpeaker.participant.id === selfParticipantId;
+              return (
+                <div className={`p-3 sm:p-4 rounded-lg border-2 ${isSelfSpeaking ? 'bg-blue-500/15 dark:bg-blue-400/20 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/30 shadow-lg shadow-blue-500/20' : 'bg-primary/10 border-primary'}`}>
+                  <div className="flex items-center justify-between">
+                    <div className="flex-1">
+                      <p className="text-sm font-medium text-primary">Spricht gerade</p>
+                      <p className="text-lg font-semibold">
+                        {currentSpeaker.participant.name}
+                        {isSelfSpeaking && <Badge className="ml-2 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}
+                      </p>
+                      <Badge variant="default" className="text-sm mt-1">
+                        {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
+                      </Badge>
+                    </div>
+                    {isHost && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id, currentSpeaker.participant.name)}
+                        className="h-9 px-3"
+                        disabled={loadingButtons[`mark-${currentSpeaker.id}`]}
+                      >
+                        <Check className="h-4 w-4 mr-2" />
+                        Fertig
+                      </Button>
+                    )}
                   </div>
-                  {isHost && (
-                    <Button
-                      size="sm"
-                      variant="secondary"
-                      onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id, currentSpeaker.participant.name)}
-                      className="h-9 px-3"
-                      disabled={loadingButtons[`mark-${currentSpeaker.id}`]}
-                    >
-                      <Check className="h-4 w-4 mr-2" />
-                      Fertig
-                    </Button>
-                  )}
                 </div>
-              </div>
-            )}
+              );
+            })()}
 
             {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === participant.id && !e.has_spoken) && (
               <Button 
