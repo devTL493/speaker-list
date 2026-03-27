@@ -1338,13 +1338,13 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                     return (
                       <div
                         key={entry.id}
-                        className={`flex items-center gap-3 p-3 rounded-lg ${isSelf ? 'bg-primary/10 border border-primary/30' : 'bg-accent/50'}`}
+                        className={`flex items-center gap-3 p-3 rounded-lg relative ${isSelf ? 'bg-primary/20 border-2 border-primary/60 shadow-md shadow-primary/10 border-l-4 border-l-primary' : 'bg-accent/50'}`}
                       >
                         <span className="text-sm font-bold text-muted-foreground w-6">
                           #{item.position}
                         </span>
                         <div className="flex-1">
-                          <p className="font-medium">{entry.participant.name} {isSelf && <span className="text-xs text-muted-foreground">(Du)</span>}</p>
+                          <p className="font-medium">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-primary text-primary-foreground text-xs px-1.5 py-0">Du</Badge>}</p>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
