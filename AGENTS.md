@@ -8,3 +8,5 @@
 - Queue sorting by speaking mode lives in the database function `reorder_queue_internal`; functions that change the queue call it rather than copying the sort. Why: host re-sort and speaker self-finish must order identically.
 - Backend rule checks that need the live database go in `scripts/` and run with `bun scripts/<name>.ts`; they create a throwaway event and delete it. Why: the rules are database functions, which frontend tests must not call.
 - Personal notes are stored as Tiptap-generated HTML in `participant_notes.content`; editor extensions must round-trip their formatting through HTML. Why: formatting persists without a schema change or a second notes format.
+- Notes list indentation is shared through `src/lib/notesLists.ts` for keyboard and toolbar actions; root indentation round-trips through HTML. Why: Tab and touch controls must behave identically and survive reload.
+- Speaker-to-host promotion uses `promote_self_to_host` with the participant session and event host password, retaining the participant ID. Why: client role changes alone do not grant permissions and duplicate participants lose notes and queue identity.

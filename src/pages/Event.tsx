@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { subscribeEventDoorbell } from "@/lib/eventDoorbell";
+import { getSessionToken } from "@/lib/sessionToken";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -57,6 +58,10 @@ export default function Event() {
   const [isSigningBackIn, setIsSigningBackIn] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [notesOpen, setNotesOpen] = useState(false);
+  const [showHostDialog, setShowHostDialog] = useState(false);
+  const [hostPassword, setHostPassword] = useState("");
+  const [hostSwitchError, setHostSwitchError] = useState("");
+  const [isSwitchingHost, setIsSwitchingHost] = useState(false);
   
   const [joinForm, setJoinForm] = useState({
     name: "",
@@ -407,6 +412,41 @@ export default function Event() {
     }
   };
 
+  const handleSwitchToHost = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!eventId || !participant || isSwitchingHost) return;
+    const sessionToken = getSessionToken(eventId);
+    if (!sessionToken) {
+      setHostSwitchError("Deine Sitzung ist abgelaufen. Melde dich erneut an.");
+      return;
+    }
+    setIsSwitchingHost(true);
+    setHostSwitchError("");
+    try {
+      const { error } = await supabase.rpc("promote_self_to_host", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_password: hostPassword,
+      });
+      if (error) throw error;
+      const promoted = { ...participant, role: "host" as const };
+      localStorage.setItem(`participant_${eventId}`, JSON.stringify({
+        id: participant.id, role: "host", session_token: sessionToken,
+      }));
+      localStorage.setItem(`host_session_${eventId}`, sessionToken);
+      setParticipant(promoted);
+      setShowHostDialog(false);
+      setHostPassword("");
+      toast({ title: "Du bist jetzt Host", description: "Die Host-Steuerung ist jetzt für dich verfügbar." });
+    } catch (error: any) {
+      setHostSwitchError(error.message?.includes("Invalid host password")
+        ? "Falsches Host-Passwort. Versuch es erneut."
+        : "Der Rollenwechsel ist fehlgeschlagen. Prüfe deine Sitzung und versuch es erneut.");
+    } finally {
+      setIsSwitchingHost(false);
+    }
+  };
+
   const handleSignBackIn = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!event) return;
@@ -553,6 +593,15 @@ export default function Event() {
                     {participant.role === "host" ? "Host" : "Speaker"} • {participant.name}
                   </span>
                 )}
+                {participant?.role === "speaker" && (
+                  <Button variant="outline" className="h-11" onClick={() => {
+                    setHostPassword("");
+                    setHostSwitchError("");
+                    setShowHostDialog(true);
+                  }}>
+                    Zu Host wechseln
+                  </Button>
+                )}
               </div>
             </CardHeader>
           </Card>
@@ -634,6 +683,37 @@ export default function Event() {
           </div>
         </div>
       </div>
+
+      <Dialog open={showHostDialog} onOpenChange={(open) => {
+        if (isSwitchingHost) return;
+        setShowHostDialog(open);
+        if (!open) { setHostPassword(""); setHostSwitchError(""); }
+      }}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Zu Host wechseln</DialogTitle>
+            <DialogDescription>
+              Bestätige das Host-Passwort dieser Veranstaltung. Deine Notizen und dein Platz in der Redeliste bleiben erhalten.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleSwitchToHost} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="switch-host-password">Host-Passwort</Label>
+              <PasswordInput id="switch-host-password" required autoComplete="current-password"
+                value={hostPassword} onChange={e => setHostPassword(e.target.value)} disabled={isSwitchingHost}
+                aria-describedby={hostSwitchError ? "host-switch-error" : undefined} />
+            </div>
+            {hostSwitchError && <p id="host-switch-error" role="alert" className="text-sm text-destructive">{hostSwitchError}</p>}
+            <div className="flex flex-wrap justify-end gap-2">
+              <Button type="button" variant="outline" className="h-11" disabled={isSwitchingHost}
+                onClick={() => { setShowHostDialog(false); setHostPassword(""); setHostSwitchError(""); }}>Abbrechen</Button>
+              <Button type="submit" className="h-11" disabled={isSwitchingHost}>
+                {isSwitchingHost ? "Wird bestätigt..." : "Als Host bestätigen"}
+              </Button>
+            </div>
+          </form>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
         <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">

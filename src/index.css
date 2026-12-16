@@ -199,3 +199,45 @@ All colors MUST be HSL.
     50% { opacity: 0.4; }
   }
 }
+
+/* More specific than prose typography: checklist rows keep checkbox and text together. */
+.personal-notes ul[data-type="taskList"] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.personal-notes ul[data-type="taskList"] > li {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+  padding-left: 0;
+}
+
+.personal-notes li[data-type="taskItem"] > label {
+  flex: 0 0 auto;
+  margin-top: 0.25em;
+  line-height: 1;
+}
+
+.personal-notes li[data-type="taskItem"] > div {
+  flex: 1 1 0%;
+  min-width: 0;
+}
+
+.personal-notes li[data-type="taskItem"] > div > p:first-child {
+  margin-top: 0;
+}
+
+.personal-notes li[data-type="taskItem"] > div > p:last-child {
+  margin-bottom: 0;
+}
+
+.personal-notes ul:not([data-type="taskList"]),
+.personal-notes ol {
+  padding-left: 1.75em;
+  list-style-position: outside;
+}
+
+.personal-notes li > p {
+  margin: 0;
+}

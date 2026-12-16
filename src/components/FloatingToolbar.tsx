@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { indentNotesList } from "@/lib/notesLists";
 import { Editor, useEditorState } from "@tiptap/react";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +12,8 @@ import {
 import {
   Bold,
   Italic,
+  IndentIncrease,
+  IndentDecrease,
   List,
   ListChecks,
   ListOrdered,
@@ -219,6 +222,18 @@ export function FloatingToolbar({ editor }: FloatingToolbarProps) {
         onClick={() => editor.chain().focus().toggleTaskList().run()}
       >
         <ListChecks className="h-4 w-4" />
+      </FormatButton>
+      <FormatButton label="Einrücken (Tab)" onClick={() => {
+        editor.commands.focus();
+        indentNotesList(editor, 1);
+      }}>
+        <IndentIncrease className="h-4 w-4" />
+      </FormatButton>
+      <FormatButton label="Ausrücken (Umschalt+Tab)" onClick={() => {
+        editor.commands.focus();
+        indentNotesList(editor, -1);
+      }}>
+        <IndentDecrease className="h-4 w-4" />
       </FormatButton>
     </div>
   );

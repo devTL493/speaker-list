@@ -663,6 +663,14 @@ export type Database = {
         }
         Returns: Json
       }
+      promote_self_to_host: {
+        Args: {
+          p_event_id: string
+          p_password: string
+          p_session_token: string
+        }
+        Returns: undefined
+      }
       remove_self_from_queue: {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined

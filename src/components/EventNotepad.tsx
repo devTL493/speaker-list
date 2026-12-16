@@ -10,11 +10,13 @@ import Underline from "@tiptap/extension-underline";
 import { FontFamily, FontSize, LineHeight, TextStyle } from "@tiptap/extension-text-style";
 import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { FloatingToolbar } from "./FloatingToolbar";
+import { listIndentAttribute, NotesListKeyboard } from "@/lib/notesLists";
 
 const StyledBulletList = BulletList.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      indent: listIndentAttribute,
       listStyleType: {
         default: "disc",
         parseHTML: element => element.style.listStyleType || "disc",
@@ -30,6 +32,7 @@ const StyledOrderedList = OrderedList.extend({
   addAttributes() {
     return {
       ...this.parent?.(),
+      indent: listIndentAttribute,
       listStyleType: {
         default: "decimal",
         parseHTML: element => element.style.listStyleType || "decimal",
@@ -40,6 +43,12 @@ const StyledOrderedList = OrderedList.extend({
     };
   },
 }).configure({ keepAttributes: true });
+
+const IndentedTaskList = TaskList.extend({
+  addAttributes() {
+    return { ...this.parent?.(), indent: listIndentAttribute };
+  },
+});
 
 type Participant = {
   id: string;
@@ -88,13 +97,14 @@ export function EventNotepad({
       LineHeight,
       StyledBulletList,
       StyledOrderedList,
-      TaskList,
+      IndentedTaskList,
       TaskItem.configure({ nested: true }),
+      NotesListKeyboard,
     ],
     content: initialContent,
     editorProps: {
       attributes: {
-        class: "prose prose-sm max-w-none focus:outline-none min-h-[700px] p-3",
+        class: "personal-notes prose prose-sm max-w-none focus:outline-none min-h-[700px] p-3",
         role: "textbox",
         "aria-label": "Persönliche Notizen",
         "aria-multiline": "true",
@@ -132,7 +142,7 @@ export function EventNotepad({
         const content = noteData.content || "";
         setInitialContent(content);
         if (editor) {
-          editor.commands.setContent(content);
+          editor.commands.setContent(content, { emitUpdate: false });
         }
         setLastSaved(new Date(noteData.updated_at));
       }
@@ -144,7 +154,7 @@ export function EventNotepad({
   // Update editor when initialContent changes
   useEffect(() => {
     if (editor && initialContent) {
-      editor.commands.setContent(initialContent);
+      editor.commands.setContent(initialContent, { emitUpdate: false });
     }
   }, [editor, initialContent]);
 
