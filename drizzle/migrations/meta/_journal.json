@@ -8,6 +8,13 @@
       "when": 1797418322236,
       "tag": "0000_lock_down_direct_writes",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1797421445304,
+      "tag": "0001_self_finish_and_event_doorbell",
+      "breakpoints": true
     }
   ]
 }

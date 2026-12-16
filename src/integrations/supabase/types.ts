@@ -612,6 +612,10 @@ export type Database = {
         }
         Returns: undefined
       }
+      finish_own_turn: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
       get_my_notes: {
         Args: { p_event_id: string; p_session_token: string }
         Returns: {
@@ -659,6 +663,10 @@ export type Database = {
       }
       reorder_queue: {
         Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
+      reorder_queue_internal: {
+        Args: { p_event_id: string }
         Returns: undefined
       }
       request_to_speak: {

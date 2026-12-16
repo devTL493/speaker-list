@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getSessionToken } from "@/lib/sessionToken";
+import { subscribeEventDoorbell } from "@/lib/eventDoorbell";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -124,16 +125,21 @@ function SortableQueueItem({
       className="flex items-center gap-2 p-2 sm:p-3 bg-accent/50 rounded-lg"
     >
       {isHost && (
-        <div {...attributes} {...listeners} className="cursor-grab active:cursor-grabbing">
-          <GripVertical className="h-4 w-4 text-muted-foreground" />
+        <div
+          {...attributes}
+          {...listeners}
+          aria-label="Reihenfolge ändern"
+          className="flex h-11 w-9 shrink-0 touch-none items-center justify-center cursor-grab active:cursor-grabbing sm:h-8 sm:w-6"
+        >
+          <GripVertical className="h-5 w-5 text-muted-foreground sm:h-4 sm:w-4" />
         </div>
       )}
       <span className="text-sm font-bold text-muted-foreground w-6">
         #{index + 1}
       </span>
-      <div className="flex-1">
-        <div className="flex items-center gap-2">
-          <p className="font-medium text-sm">{entry.participant.name}</p>
+      <div className="flex-1 min-w-0">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <p className="font-medium text-sm break-words">{entry.participant.name}</p>
           {archiveCount && archiveCount > 0 && (
             <Badge variant="secondary" className="text-xs">
               {archiveCount}x gesprochen
@@ -145,36 +151,39 @@ function SortableQueueItem({
         </Badge>
       </div>
       {isHost && (
-        <div className="flex gap-1">
+        <div className="flex shrink-0 gap-1.5 sm:gap-1">
           {!entry.is_speaking ? (
             <Button
               size="sm"
               variant="default"
               onClick={() => onStartSpeaking(entry.id)}
-              className="h-8 w-8 p-0"
+              className="h-11 w-11 p-0 sm:h-8 sm:w-8"
+              aria-label="Redebeitrag starten"
               disabled={false}
             >
-              <Play className="h-3 w-3" />
+              <Play className="h-4 w-4 sm:h-3 sm:w-3" />
             </Button>
           ) : (
             <Button
               size="sm"
               variant="secondary"
               onClick={() => onMarkSpoken(entry.id, entry.participant.id, entry.participant.name)}
-              className="h-8 w-8 p-0"
+              className="h-11 w-11 p-0 sm:h-8 sm:w-8"
+              aria-label="Als fertig markieren"
               disabled={false}
             >
-              <Check className="h-3 w-3" />
+              <Check className="h-4 w-4 sm:h-3 sm:w-3" />
             </Button>
           )}
           <Button
             size="sm"
             variant="destructive"
             onClick={() => onRemove(entry.id)}
-            className="h-8 w-8 p-0"
+            className="h-11 w-11 p-0 sm:h-8 sm:w-8"
+            aria-label="Von der Redeliste entfernen"
             disabled={false}
           >
-            <Trash2 className="h-3 w-3" />
+            <Trash2 className="h-4 w-4 sm:h-3 sm:w-3" />
           </Button>
         </div>
       )}
@@ -193,6 +202,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [archiveCounts, setArchiveCounts] = useState<Record<string, number>>({});
   const [isManuallyOrdered, setIsManuallyOrdered] = useState(false);
   const [removeSelfConfirmOpen, setRemoveSelfConfirmOpen] = useState(false);
+  const [finishSelfConfirmOpen, setFinishSelfConfirmOpen] = useState(false);
+  const [finishingSelf, setFinishingSelf] = useState(false);
   const isDraggingRef = useRef(false);
 
   const sensors = useSensors(
@@ -444,7 +455,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
         console.log("Participants channel status:", status);
       });
 
+    // The backend's change signal reaches every viewer, so the list also updates when
+    // someone else finishes or leaves on their own.
+    const stopDoorbell = subscribeEventDoorbell(eventId, () => {
+      if (!isDraggingRef.current) fetchQueue();
+      fetchArchive();
+    });
+
     return () => {
+      stopDoorbell();
       supabase.removeChannel(queueChannel);
       supabase.removeChannel(archiveChannel);
       supabase.removeChannel(requestsChannel);
@@ -873,6 +892,38 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     }
   };
 
+  // A participant marks their own contribution as finished: counts as spoken and leaves the list.
+  const handleFinishSelf = async () => {
+    const sessionToken = getSessionToken(eventId);
+    if (!sessionToken || finishingSelf) return;
+
+    setFinishingSelf(true);
+    try {
+      const { error } = await supabase.rpc("finish_own_turn", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+      });
+
+      if (error) throw error;
+
+      setFinishSelfConfirmOpen(false);
+      await fetchQueue();
+      toast({
+        title: "Beitrag beendet",
+        description: "Dein Redebeitrag wurde als beendet markiert.",
+      });
+    } catch (error) {
+      console.error("Error finishing own turn:", error);
+      toast({
+        title: "Fehler",
+        description: "Dein Beitrag konnte nicht als beendet markiert werden.",
+        variant: "destructive",
+      });
+    } finally {
+      setFinishingSelf(false);
+    }
+  };
+
   const handleApproveRequest = async (requestId: string, participantId: string) => {
     try {
       // Optimistically remove from UI immediately
@@ -1134,15 +1185,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   return (
     <Card>
         <CardHeader>
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <CardTitle className="flex items-center gap-2">
               <Mic className="h-5 w-5" />
               Redeliste
             </CardTitle>
             
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center justify-end gap-2">
             {isHost && isManuallyOrdered && (
-              <Badge variant="outline" className="text-xs hidden sm:flex items-center gap-1 border-warning text-warning">
+              <Badge variant="outline" className="text-xs flex items-center gap-1 border-warning text-warning">
                 <GripVertical className="h-3 w-3" />
                 Manuell sortiert
               </Badge>
@@ -1153,18 +1204,20 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                   size="sm"
                   variant="outline"
                   onClick={handleReorderByMode}
-                  className="text-xs"
+                  className="text-xs h-11 min-w-11 sm:h-9 sm:min-w-0"
+                  aria-label="Neu sortieren"
                 >
-                  <RefreshCw className="h-3 w-3 sm:mr-1" />
+                  <RefreshCw className="h-4 w-4 sm:h-3 sm:w-3 sm:mr-1" />
                   <span className="hidden sm:inline">Neu sortieren</span>
                 </Button>
                 <Button
                   size="sm"
                   variant={showArchive ? "default" : "outline"}
                   onClick={() => setShowArchive(!showArchive)}
-                  className="text-xs"
+                  className="text-xs h-11 min-w-11 sm:h-9 sm:min-w-0"
+                  aria-label="Archiv"
                 >
-                  <Archive className="h-3 w-3 sm:mr-1" />
+                  <Archive className="h-4 w-4 sm:h-3 sm:w-3 sm:mr-1" />
                   <span className="hidden sm:inline">Archiv</span>
                   {archive.length > 0 && (
                     <Badge variant="secondary" className="ml-1 text-xs">{archive.length}</Badge>
@@ -1182,10 +1235,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               const isSelfSpeaking = selfParticipantId && currentSpeaker.participant.id === selfParticipantId;
               return (
                 <div className={`p-3 sm:p-4 rounded-lg border-2 ${isSelfSpeaking ? 'bg-blue-500/15 dark:bg-blue-400/20 border-blue-500 dark:border-blue-400 ring-2 ring-blue-500/30 shadow-lg shadow-blue-500/20' : 'bg-primary/10 border-primary'}`}>
-                  <div className="flex items-center justify-between">
-                    <div className="flex-1">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-primary">Spricht gerade</p>
-                      <p className="text-lg font-semibold">
+                      <p className="text-lg font-semibold break-words">
                         {currentSpeaker.participant.name}
                         {isSelfSpeaking && <Badge className="ml-2 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}
                       </p>
@@ -1198,12 +1251,33 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                         size="sm"
                         variant="secondary"
                         onClick={() => handleMarkSpoken(currentSpeaker.id, currentSpeaker.participant.id, currentSpeaker.participant.name)}
-                        className="h-9 px-3"
+                        className="h-11 px-4 sm:h-9 sm:px-3"
                         disabled={loadingButtons[`mark-${currentSpeaker.id}`]}
                       >
                         <Check className="h-4 w-4 mr-2" />
                         Fertig
                       </Button>
+                    )}
+                    {!isHost && isSelfSpeaking && (
+                      <div className="flex gap-2">
+                        <Button
+                          size="sm"
+                          onClick={() => setFinishSelfConfirmOpen(true)}
+                          className="h-11 flex-1 px-4 sm:h-9 sm:flex-none sm:px-3"
+                        >
+                          <Check className="h-4 w-4 mr-2" />
+                          Fertig
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => setRemoveSelfConfirmOpen(true)}
+                          className="h-11 flex-1 px-4 sm:h-9 sm:flex-none sm:px-3"
+                        >
+                          <LogOut className="h-4 w-4 mr-2" />
+                          Verlassen
+                        </Button>
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1213,7 +1287,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
             {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === (selfParticipantId || participant.id) && !e.has_spoken) && (
               <Button 
                 onClick={handleRequestToSpeak} 
-                className="w-full"
+                className="fixed inset-x-4 bottom-4 z-40 h-12 w-auto text-base shadow-lg sm:static sm:z-auto sm:h-10 sm:w-full sm:text-sm sm:shadow-none"
                 variant="outline"
               >
                 <Hand className="mr-2 h-4 w-4" />
@@ -1234,10 +1308,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                     size="sm"
                     variant="outline"
                     onClick={handleCancelRequest}
-                    className="text-xs"
+                    className="text-xs h-11 sm:h-9"
                   >
-                    <UserX className="h-3 w-3 sm:mr-1" />
-                    <span className="hidden sm:inline">Zurückziehen</span>
+                    <UserX className="h-4 w-4 mr-1 sm:h-3 sm:w-3" />
+                    <span>Zurückziehen</span>
                   </Button>
                 </div>
               </div>
@@ -1276,14 +1350,14 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                         return (
                           <div
                             key={request.id}
-                            className="flex items-center gap-2 p-2 sm:p-3 bg-amber-500/10 border-2 border-dashed border-amber-500/30 rounded-lg opacity-80"
+                            className="flex flex-wrap items-center gap-2 p-2 sm:p-3 bg-amber-500/10 border-2 border-dashed border-amber-500/30 rounded-lg sm:flex-nowrap"
                           >
                             <span className="text-sm font-bold text-muted-foreground w-6">
                               #{item.position}
                             </span>
-                            <div className="flex-1">
-                              <div className="flex items-center gap-2">
-                                <p className="font-medium text-sm">{request.participant.name}</p>
+                            <div className="flex-1 min-w-0">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                                <p className="font-medium text-sm break-words">{request.participant.name}</p>
                                 <Badge variant="secondary" className="text-xs bg-amber-500/20 text-amber-700 dark:text-amber-300">
                                   ⏳ Ausstehend
                                 </Badge>
@@ -1292,24 +1366,26 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                                 {request.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                               </Badge>
                             </div>
-                            <div className="flex gap-1">
+                            <div className="flex w-full gap-2 sm:w-auto sm:gap-1">
                               <Button
                                 size="sm"
                                 variant="default"
                                 onClick={() => handleApproveRequest(request.id, request.participant.id)}
-                                className="h-8 w-8 p-0 bg-green-600 hover:bg-green-700"
+                                className="h-11 flex-1 bg-green-600 hover:bg-green-700 sm:h-8 sm:w-8 sm:flex-none sm:p-0"
                                 title="Akzeptieren"
                               >
-                                <UserCheck className="h-3 w-3" />
+                                <UserCheck className="h-4 w-4 sm:h-3 sm:w-3" />
+                                <span className="ml-2 sm:hidden">Akzeptieren</span>
                               </Button>
                               <Button
                                 size="sm"
                                 variant="destructive"
                                 onClick={() => handleRejectRequest(request.id)}
-                                className="h-8 w-8 p-0"
+                                className="h-11 flex-1 sm:h-8 sm:w-8 sm:flex-none sm:p-0"
                                 title="Ablehnen"
                               >
-                                <UserX className="h-3 w-3" />
+                                <UserX className="h-4 w-4 sm:h-3 sm:w-3" />
+                                <span className="ml-2 sm:hidden">Ablehnen</span>
                               </Button>
                             </div>
                           </div>
@@ -1326,28 +1402,39 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                     return (
                       <div
                         key={entry.id}
-                        className={`flex items-center gap-3 p-3 rounded-lg relative ${isSelf ? 'bg-blue-500/15 dark:bg-blue-400/20 border-2 border-blue-500 dark:border-blue-400 border-l-4 border-l-blue-500 dark:border-l-blue-400 shadow-lg shadow-blue-500/20 ring-2 ring-blue-500/30' : 'bg-accent/50'}`}
+                        className={`flex flex-wrap items-center gap-3 p-3 rounded-lg relative sm:flex-nowrap ${isSelf ? 'bg-blue-500/15 dark:bg-blue-400/20 border-2 border-blue-500 dark:border-blue-400 border-l-4 border-l-blue-500 dark:border-l-blue-400 shadow-lg shadow-blue-500/20 ring-2 ring-blue-500/30' : 'bg-accent/50'}`}
                       >
                         <span className="text-sm font-bold text-muted-foreground w-6">
                           #{item.position}
                         </span>
-                        <div className="flex-1">
-                          <p className="font-medium">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}</p>
+                        <div className="flex-1 min-w-0">
+                          <p className="font-medium break-words">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}</p>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>
                         </div>
                         {isSelf && (
-                          <Button
-                            size="sm"
-                            variant="destructive"
-                            onClick={() => setRemoveSelfConfirmOpen(true)}
-                            className="h-8 px-2"
-                            title="Von der Redeliste entfernen"
-                          >
-                            <LogOut className="h-3 w-3 sm:mr-1" />
-                            <span className="hidden sm:inline text-xs">Verlassen</span>
-                          </Button>
+                          <div className="flex w-full gap-2 sm:w-auto">
+                            <Button
+                              size="sm"
+                              onClick={() => setFinishSelfConfirmOpen(true)}
+                              className="h-11 flex-1 px-3 sm:h-8 sm:flex-none sm:px-2"
+                              title="Beitrag als beendet markieren"
+                            >
+                              <Check className="h-4 w-4 mr-1 sm:h-3 sm:w-3" />
+                              <span className="text-sm sm:text-xs">Fertig</span>
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="destructive"
+                              onClick={() => setRemoveSelfConfirmOpen(true)}
+                              className="h-11 flex-1 px-3 sm:h-8 sm:flex-none sm:px-2"
+                              title="Von der Redeliste entfernen"
+                            >
+                              <LogOut className="h-4 w-4 mr-1 sm:h-3 sm:w-3" />
+                              <span className="text-sm sm:text-xs">Verlassen</span>
+                            </Button>
+                          </div>
                         )}
                       </div>
                     );
@@ -1429,13 +1516,37 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
           <AlertDialogHeader>
             <AlertDialogTitle>Von der Redeliste entfernen?</AlertDialogTitle>
             <AlertDialogDescription>
-              Möchtest du dich wirklich von der Redeliste entfernen? Du kannst dich danach erneut anmelden.
+              Möchtest du dich wirklich von der Redeliste entfernen? Das zählt nicht als Redebeitrag. Du kannst dich danach erneut anmelden.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel>Abbrechen</AlertDialogCancel>
             <AlertDialogAction onClick={handleRemoveSelf} className="bg-destructive text-destructive-foreground hover:bg-destructive/90">
               Ja, entfernen
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+
+      <AlertDialog open={finishSelfConfirmOpen} onOpenChange={setFinishSelfConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Beitrag als beendet markieren?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Dein Redebeitrag wird als gehalten gezählt und du wirst von der Redeliste genommen. Wenn du
+              nicht gesprochen hast, wähle stattdessen „Verlassen“.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => {
+                e.preventDefault();
+                handleFinishSelf();
+              }}
+              disabled={finishingSelf}
+            >
+              Ja, Beitrag beendet
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

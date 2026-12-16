@@ -473,10 +473,10 @@ export const TimerConfiguration = ({
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          <Button onClick={handleSaveConfig} className="flex-1">
+          <Button onClick={handleSaveConfig} className="flex-1 basis-full h-11 sm:basis-0 sm:h-10">
             Einstellungen speichern
           </Button>
-          <Button onClick={handleResetTimers} variant="outline" className="flex-1">
+          <Button onClick={handleResetTimers} variant="outline" className="flex-1 basis-full h-11 sm:basis-0 sm:h-10">
             <RotateCcw className="h-4 w-4 mr-2" />
             Alle Timer zurücksetzen
           </Button>

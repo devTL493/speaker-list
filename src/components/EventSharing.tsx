@@ -5,7 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { useToast } from "@/hooks/use-toast";
-import { Share2, Copy, QrCode } from "lucide-react";
+import { Share2, Copy, QrCode, MonitorPlay } from "lucide-react";
+import { Link } from "react-router-dom";
 import { QRCodeSVG } from "qrcode.react";
 
 type Props = {
@@ -31,7 +32,7 @@ export function EventSharing({ eventId }: Props) {
     <>
       <Dialog open={showDialog} onOpenChange={setShowDialog}>
         <DialogTrigger asChild>
-          <Button variant="outline" size="icon">
+          <Button variant="outline" size="icon" className="h-11 w-11 sm:h-10 sm:w-10" aria-label="Veranstaltung teilen">
             <Share2 className="h-4 w-4" />
           </Button>
         </DialogTrigger>
@@ -89,6 +90,13 @@ export function EventSharing({ eventId }: Props) {
               <QrCode className="mr-2 h-4 w-4" />
               QR-Code anzeigen
             </Button>
+
+            <Button asChild variant="outline" className="w-full">
+              <Link to={`/event/${eventId}/present`} target="_blank" rel="noopener">
+                <MonitorPlay className="mr-2 h-4 w-4" />
+                Präsentation in neuem Tab öffnen
+              </Link>
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
@@ -100,7 +108,7 @@ export function EventSharing({ eventId }: Props) {
           </DialogHeader>
           <div className="flex flex-col items-center gap-4 py-4">
             <div className="bg-white p-4 rounded-lg">
-              <QRCodeSVG value={eventUrl} size={256} />
+              <QRCodeSVG value={eventUrl} size={256} className="h-auto max-w-full" />
             </div>
             <p className="text-sm text-muted-foreground text-center">
               Teilnehmende können diesen QR-Code scannen, um direkt beizutreten

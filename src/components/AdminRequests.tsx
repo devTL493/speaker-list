@@ -105,9 +105,9 @@ export default function AdminRequests() {
         {requests.map((request) => (
           <Card key={request.id}>
             <CardHeader className="pb-2">
-              <div className="flex items-center justify-between">
-                <div>
-                  <CardTitle className="text-base">{request.email}</CardTitle>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <div className="min-w-0">
+                  <CardTitle className="text-base break-all">{request.email}</CardTitle>
                   <CardDescription>
                     Angefragt am {format(new Date(request.createdAt), "dd.MM.yyyy HH:mm")}
                   </CardDescription>
@@ -116,7 +116,7 @@ export default function AdminRequests() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-950"
+                    className="h-11 flex-1 sm:h-9 sm:flex-none text-green-600 hover:text-green-700 hover:bg-green-50 dark:hover:bg-green-950"
                     onClick={() => handleAction(request.userId, 'approve')}
                     disabled={actionLoading === request.userId}
                   >
@@ -130,7 +130,7 @@ export default function AdminRequests() {
                   <Button
                     size="sm"
                     variant="outline"
-                    className="text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
+                    className="h-11 flex-1 sm:h-9 sm:flex-none text-red-600 hover:text-red-700 hover:bg-red-50 dark:hover:bg-red-950"
                     onClick={() => handleAction(request.userId, 'reject')}
                     disabled={actionLoading === request.userId}
                   >

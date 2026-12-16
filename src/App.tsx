@@ -2,6 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import Presentation from "./pages/Presentation";
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import Index from "./pages/Index";
@@ -26,6 +27,7 @@ const App = () => (
           <Routes>
             <Route path="/" element={<EventList />} />
             <Route path="/event/:eventId" element={<Event />} />
+            <Route path="/event/:eventId/present" element={<Presentation />} />
             <Route path="/admin" element={<AdminLogin />} />
             <Route path="/admin/events" element={<AdminDashboard />} />
             <Route path="/admin/reset-password" element={<AdminResetPassword />} />

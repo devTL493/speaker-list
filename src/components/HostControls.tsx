@@ -534,7 +534,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           <TabsContent value="lobby" className="space-y-2 mt-4">
             <Button
               onClick={() => setShowAddDialog(true)}
-              className="w-full mb-3"
+              className="w-full mb-3 h-11 sm:h-10"
               variant="outline"
             >
               <UserPlus className="h-4 w-4 mr-2" />
@@ -544,19 +544,20 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
             {lobbyParticipants.map((participant) => (
               <div
                 key={participant.id}
-                className="p-2 sm:p-3 bg-accent/50 rounded-lg flex justify-between items-center hover:bg-accent/70 transition-colors"
+                className="p-2 sm:p-3 bg-accent/50 rounded-lg flex justify-between items-center gap-2 hover:bg-accent/70 transition-colors"
               >
-                <div className="flex-1 cursor-pointer" onClick={() => handleAddToQueue(participant.id)}>
-                  <p className="font-medium text-sm">{participant.name}</p>
+                <div className="flex-1 min-w-0 cursor-pointer" onClick={() => handleAddToQueue(participant.id)}>
+                  <p className="font-medium text-sm break-words">{participant.name}</p>
                   <Badge variant="outline" className="text-xs mt-1">
                     {participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                   </Badge>
                 </div>
-                <div className="flex gap-1">
+                <div className="flex shrink-0 gap-1">
                   <Button 
                     size="sm" 
                     variant="ghost" 
-                    className="h-8 w-8 p-0"
+                    className="h-11 w-11 p-0 sm:h-8 sm:w-8"
+                    aria-label="Zur Redeliste hinzufügen"
                     onClick={() => handleAddToQueue(participant.id)}
                   >
                     <UserPlus className="h-4 w-4" />
@@ -564,7 +565,8 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
                   <Button 
                     size="sm" 
                     variant="ghost" 
-                    className="h-8 w-8 p-0"
+                    className="h-11 w-11 p-0 sm:h-8 sm:w-8"
+                    aria-label="Passwort zurücksetzen"
                     onClick={(e) => {
                       e.stopPropagation();
                       setResetPassphraseDialog({ id: participant.id, name: participant.name });
@@ -576,7 +578,8 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
                   <Button 
                     size="sm" 
                     variant="ghost" 
-                    className="h-8 w-8 p-0 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    className="h-11 w-11 p-0 sm:h-8 sm:w-8 text-destructive hover:text-destructive hover:bg-destructive/10"
+                    aria-label="Teilnehmer*in entfernen"
                     onClick={(e) => {
                       e.stopPropagation();
                       setDeleteConfirmDialog({ id: participant.id, name: participant.name });

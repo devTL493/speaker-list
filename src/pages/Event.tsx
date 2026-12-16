@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react";
-import { useParams, useNavigate } from "react-router-dom";
+import { useParams, useNavigate, Link } from "react-router-dom";
+import { subscribeEventDoorbell } from "@/lib/eventDoorbell";
 import { supabase } from "@/integrations/supabase/client";
 import { useToast } from "@/hooks/use-toast";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -18,7 +19,7 @@ import { DebateTimer } from "@/components/DebateTimer";
 import { SpeakerTimer } from "@/components/SpeakerTimer";
 import { PasswordInput } from "@/components/ui/password-input";
 
-import { Trash2 } from "lucide-react";
+import { Trash2, MonitorPlay, NotebookPen, ChevronDown } from "lucide-react";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 
 type Event = {
@@ -54,6 +55,7 @@ export default function Event() {
   const [showJoinDialog, setShowJoinDialog] = useState(true);
   const [isSigningBackIn, setIsSigningBackIn] = useState(false);
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
   
   const [joinForm, setJoinForm] = useState({
     name: "",
@@ -87,23 +89,9 @@ export default function Event() {
   useEffect(() => {
     if (!eventId) return;
 
-    // Subscribe to events table for real-time updates (debate timer start)
-    const eventsChannel = supabase.channel(`events-${eventId}`).on("postgres_changes", {
-      event: "UPDATE",
-      schema: "public",
-      table: "events",
-      filter: `id=eq.${eventId}`
-    }, payload => {
-      console.log("Event.tsx: Event updated via realtime:", payload);
-      console.log("Event.tsx: actual_debate_start_time changed to:", payload.new?.actual_debate_start_time);
-      console.log("Event.tsx: debate_started_at:", payload.new?.debate_started_at);
-      fetchEvent();
-    }).subscribe(status => {
-      console.log("Event.tsx: Events channel status:", status);
-    });
-    return () => {
-      supabase.removeChannel(eventsChannel);
-    };
+    // Event rows are not readable by participants, so timer and setting changes arrive
+    // through the event's change signal instead of row updates.
+    return subscribeEventDoorbell(eventId, fetchEvent);
   }, [eventId]);
 
   useEffect(() => {
@@ -496,7 +484,7 @@ export default function Event() {
       {/* Timer Display Area - Always visible when configured */}
       {(event.total_debate_time_minutes || event.speaker_time_seconds) && (
         <div className="bg-card border-b">
-          <div className="max-w-6xl mx-auto px-6 py-3 flex items-center justify-center gap-12">
+          <div className="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center justify-center gap-x-6 gap-y-2 sm:gap-12">
             {event.total_debate_time_minutes && (
               <>
                 <DebateTimer 
@@ -513,7 +501,7 @@ export default function Event() {
                   onPause={handlePauseDebate} 
                   onResume={handleResumeDebate} 
                 />
-                {event.speaker_time_seconds && <div className="h-12 w-px bg-border" />}
+                {event.speaker_time_seconds && <div className="hidden sm:block h-12 w-px bg-border" />}
               </>
             )}
             {event.speaker_time_seconds && (
@@ -527,28 +515,35 @@ export default function Event() {
         </div>
       )}
 
-      <div className="p-6">
-        <div className="max-w-6xl mx-auto space-y-6">
+      <div className="p-3 pb-24 sm:p-6 sm:pb-6">
+        <div className="max-w-6xl mx-auto space-y-4 sm:space-y-6">
           <Card>
-            <CardHeader className="relative">
-              {/* EventSharing and Delete - absolute positioned top-right */}
-              <div className="absolute top-4 right-4 flex items-center gap-2">
-                {participant?.role === "host" && (
-                  <Button 
-                    variant="ghost" 
-                    size="icon" 
-                    onClick={() => setShowDeleteDialog(true)} 
-                    className="text-muted-foreground hover:text-destructive"
-                  >
-                    <Trash2 className="h-4 w-4" />
+            <CardHeader className="p-4 sm:p-6">
+              <div className="flex items-start justify-between gap-3">
+                <CardTitle className="min-w-0 break-words text-2xl sm:text-3xl">{event.title}</CardTitle>
+                <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+                  {participant?.role === "host" && (
+                    <Button 
+                      variant="ghost" 
+                      size="icon" 
+                      onClick={() => setShowDeleteDialog(true)} 
+                      className="h-11 w-11 sm:h-10 sm:w-10 text-muted-foreground hover:text-destructive"
+                      aria-label="Veranstaltung löschen"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </Button>
+                  )}
+                  <Button asChild variant="outline" size="icon" className="h-11 w-11 sm:h-10 sm:w-auto sm:px-3">
+                    <Link to={`/event/${eventId}/present`} target="_blank" rel="noopener" aria-label="Präsentation öffnen">
+                      <MonitorPlay className="h-4 w-4" />
+                      <span className="hidden sm:inline sm:ml-2">Präsentation</span>
+                    </Link>
                   </Button>
-                )}
-                <EventSharing eventId={eventId!} />
+                  <EventSharing eventId={eventId!} />
+                </div>
               </div>
-
-              <CardTitle className="text-3xl pr-12">{event.title}</CardTitle>
               {event.description && <CardDescription className="text-base">{event.description}</CardDescription>}
-              <div className="flex gap-2 mt-4">
+              <div className="flex flex-wrap gap-2 mt-4">
                 <span className="text-sm bg-primary/10 text-primary px-3 py-1 rounded-full">
                   {event.speaking_mode === "normal" ? "Normal Quotiert" : event.speaking_mode === "doppel" ? "Doppelt Quotiert" : "Einfach Quotiert"}
                 </span>
@@ -579,8 +574,8 @@ export default function Event() {
             </AlertDialogContent>
           </AlertDialog>
 
-          <div className="grid md:grid-cols-2 gap-6">
-            <div className="space-y-6">
+          <div className="grid md:grid-cols-2 gap-4 sm:gap-6">
+            <div className="space-y-4 sm:space-y-6">
               <SpeakerQueue 
                 eventId={eventId!} 
                 participant={participant} 
@@ -611,13 +606,33 @@ export default function Event() {
               )}
             </div>
 
-            <div>{participant && <EventNotepad eventId={eventId!} participant={participant} />}</div>
+            <div className="space-y-3">
+              {participant && (
+                <>
+                  <Button
+                    variant="outline"
+                    className="h-11 w-full justify-between md:hidden"
+                    onClick={() => setNotesOpen((open) => !open)}
+                    aria-expanded={notesOpen}
+                  >
+                    <span className="flex items-center gap-2">
+                      <NotebookPen className="h-4 w-4" />
+                      {notesOpen ? "Notizen ausblenden" : "Notizen anzeigen"}
+                    </span>
+                    <ChevronDown className={`h-4 w-4 transition-transform ${notesOpen ? "rotate-180" : ""}`} />
+                  </Button>
+                  <div className={notesOpen ? "" : "hidden md:block"}>
+                    <EventNotepad eventId={eventId!} participant={participant} />
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
       <Dialog open={showJoinDialog} onOpenChange={setShowJoinDialog}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="sm:max-w-md max-h-[90dvh] overflow-y-auto">
           <DialogHeader>
             <DialogTitle>{isSigningBackIn ? "Wieder anmelden" : "Veranstaltung beitreten"}</DialogTitle>
             <DialogDescription>

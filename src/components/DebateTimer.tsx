@@ -244,7 +244,8 @@ export const DebateTimer = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8"
+                className="h-11 w-11 sm:h-8 sm:w-8"
+                aria-label="Debatte starten oder fortsetzen"
                 onClick={handlePlayClick}
                 disabled={!isHost || (effectiveStartTime && !effectivePaused)}
               >
@@ -293,7 +294,8 @@ export const DebateTimer = ({
               <Button
                 variant="ghost"
                 size="icon"
-                className="h-8 w-8"
+                className="h-11 w-11 sm:h-8 sm:w-8"
+                aria-label="Debatte pausieren"
                 onClick={handlePauseClick}
                 disabled={!effectiveStartTime || effectivePaused}
               >

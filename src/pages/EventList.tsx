@@ -154,22 +154,22 @@ export default function EventList() {
   }, []);
 
   return (
-    <div className="min-h-screen bg-background p-6">
+    <div className="min-h-screen bg-background p-4 sm:p-6">
       <div className="max-w-4xl mx-auto">
         <div className="flex flex-col gap-6 mb-8">
-          <div className="flex justify-between items-center">
+          <div className="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center">
             <div>
-              <h1 className="text-4xl font-bold">Quotierungssystem</h1>
+              <h1 className="text-3xl sm:text-4xl font-bold">Quotierungssystem</h1>
               <p className="text-muted-foreground mt-2">Quotierungssystem für produktive Diskussionen</p>
             </div>
             <Dialog open={open} onOpenChange={setOpen}>
               <DialogTrigger asChild>
-                <Button size="lg">
+                <Button size="lg" className="w-full sm:w-auto">
                   <Plus className="mr-2 h-5 w-5" />
                   Veranstaltung erstellen
                 </Button>
               </DialogTrigger>
-              <DialogContent>
+              <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Neue Veranstaltung erstellen</DialogTitle>
                   <DialogDescription>Richten Sie eine neue Redeliste für Ihre Diskussion ein</DialogDescription>
@@ -260,8 +260,8 @@ export default function EventList() {
 
           <Card className="bg-accent/50">
             <CardContent className="pt-6">
-              <div className="flex gap-4 items-end">
-                <div className="flex-1">
+              <div className="flex gap-3 sm:gap-4 items-end">
+                <div className="flex-1 min-w-0">
                   <Label htmlFor="event-code">Mit Veranstaltungs-Code beitreten</Label>
                   <Input
                     id="event-code"
@@ -271,7 +271,7 @@ export default function EventList() {
                     className="font-mono"
                   />
                 </div>
-                <Button onClick={handleJoinByCode} disabled={!eventCode}>
+                <Button onClick={handleJoinByCode} disabled={!eventCode} className="h-11 w-11 shrink-0 p-0 sm:h-10 sm:w-auto sm:px-4" aria-label="Beitreten">
                   <ArrowRight className="h-4 w-4" />
                 </Button>
               </div>
@@ -294,13 +294,13 @@ export default function EventList() {
                   <div
                     key={event.id}
                     onClick={() => navigate(`/event/${event.id}`)}
-                    className="p-4 border rounded-lg hover:bg-accent/50 cursor-pointer transition-colors"
+                    className="p-3 sm:p-4 border rounded-lg hover:bg-accent/50 cursor-pointer transition-colors"
                   >
-                    <div className="flex justify-between items-start">
-                      <div className="flex-1">
-                        <h3 className="font-semibold text-lg">{event.title}</h3>
+                    <div className="flex justify-between items-start gap-3">
+                      <div className="flex-1 min-w-0">
+                        <h3 className="font-semibold text-lg break-words">{event.title}</h3>
                         {event.description && <p className="text-sm text-muted-foreground mt-1">{event.description}</p>}
-                        <div className="flex gap-2 mt-2">
+                        <div className="flex flex-wrap gap-2 mt-2">
                           <Badge variant="secondary">
                             {event.speaking_mode === "normal"
                               ? "Normal Quotiert"
@@ -313,7 +313,7 @@ export default function EventList() {
                           </Badge>
                         </div>
                       </div>
-                      <ArrowRight className="h-5 w-5 text-muted-foreground" />
+                      <ArrowRight className="h-5 w-5 shrink-0 text-muted-foreground" />
                     </div>
                   </div>
                 ))}
@@ -350,7 +350,7 @@ export default function EventList() {
             </div>
             <div>
               <h3 className="font-semibold mb-2">Redemodi</h3>
-              <ul className="text-sm text-muted-foreground space-y-2 ml-4">
+              <ul className="text-sm text-muted-foreground space-y-2 sm:ml-4 break-words">
                 <li>
                   <strong>Normal Quotiert:</strong> FLINTA und männliche Redner*innen wechseln sich ab
                 </li>
@@ -373,7 +373,7 @@ export default function EventList() {
             variant="ghost"
             size="sm"
             onClick={() => navigate("/admin")}
-            className="text-muted-foreground hover:text-foreground"
+            className="h-11 sm:h-9 text-muted-foreground hover:text-foreground"
           >
             Admin-Bereich
           </Button>
