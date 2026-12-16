@@ -114,7 +114,7 @@ export default function Event() {
     const restoreParticipant = async () => {
       if (storedParticipantData) {
         const stored = JSON.parse(storedParticipantData);
-        const { data, error } = await supabase.from("participants").select("*").eq("id", stored.id).eq("event_id", eventId).single();
+        const { data, error } = await supabase.from("participants").select("id, event_id, name, gender, role, created_at").eq("id", stored.id).eq("event_id", eventId).single();
         if (data && !error) {
           setParticipant(data);
           setShowJoinDialog(false);
@@ -382,7 +382,7 @@ export default function Event() {
       }
 
       // Fetch the participant data
-      const { data: participantData, error: fetchError } = await supabase.from("participants").select("*").eq("id", participantId).single();
+      const { data: participantData, error: fetchError } = await supabase.from("participants").select("id, event_id, name, gender, role, created_at").eq("id", participantId).single();
       if (fetchError || !participantData) {
         toast({
           title: "Fehler",
@@ -459,7 +459,7 @@ export default function Event() {
     const sessionToken = authData.session_token;
 
     // Fetch the participant data
-    const { data: participantData, error: fetchError } = await supabase.from("participants").select("*").eq("id", participantId).single();
+    const { data: participantData, error: fetchError } = await supabase.from("participants").select("id, event_id, name, gender, role, created_at").eq("id", participantId).single();
     if (fetchError || !participantData) {
       toast({
         title: "Fehler",

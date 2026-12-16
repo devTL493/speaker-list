@@ -551,9 +551,29 @@ export type Database = {
       }
     }
     Functions: {
+      add_to_queue: {
+        Args: {
+          p_event_id: string
+          p_participant_id: string
+          p_session_token: string
+        }
+        Returns: string
+      }
+      archive_speaker: {
+        Args: {
+          p_event_id: string
+          p_participant_id: string
+          p_session_token: string
+        }
+        Returns: undefined
+      }
       authenticate_participant: {
         Args: { p_event_id: string; p_name: string; p_passphrase: string }
         Returns: Json
+      }
+      cancel_my_speaking_request: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
       }
       create_event_secure: {
         Args: {
@@ -641,6 +661,10 @@ export type Database = {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined
       }
+      request_to_speak: {
+        Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
       reset_event_timers: {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined
@@ -658,8 +682,32 @@ export type Database = {
         Args: { p_content: string; p_event_id: string; p_session_token: string }
         Returns: undefined
       }
+      set_queue_positions: {
+        Args: {
+          p_entry_ids: string[]
+          p_event_id: string
+          p_session_token: string
+        }
+        Returns: undefined
+      }
       start_debate_timer: {
         Args: { p_event_id: string; p_session_token: string }
+        Returns: undefined
+      }
+      start_speaker_timer: {
+        Args: {
+          p_event_id: string
+          p_participant_id: string
+          p_session_token: string
+        }
+        Returns: undefined
+      }
+      stop_speaker_timers: {
+        Args: {
+          p_event_id: string
+          p_participant_id?: string
+          p_session_token: string
+        }
         Returns: undefined
       }
       update_debate_timer_state: {

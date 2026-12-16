@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { getSessionToken } from "@/lib/sessionToken";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -454,22 +455,15 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   // Comprehensive timer cleanup when queue becomes empty
   useEffect(() => {
     const cleanupTimersIfQueueEmpty = async () => {
-      if (queue.length === 0) {
+      // Only hosts are allowed to manage timers
+      if (isHost && queue.length === 0) {
         console.log("SpeakerQueue: Queue is empty, stopping and cleaning all timers");
         
-        // Stop all active timers
-        await supabase
-          .from("speaker_timers")
-          .update({ is_active: false })
-          .eq("event_id", eventId)
-          .eq("is_active", true);
-        
-        // Delete all inactive timers to prevent accumulation
-        const { error } = await supabase
-          .from("speaker_timers")
-          .delete()
-          .eq("event_id", eventId)
-          .eq("is_active", false);
+        // Stop all active timers and clear stopped ones
+        const { error } = await supabase.rpc("stop_speaker_timers", {
+          p_event_id: eventId,
+          p_session_token: getSessionToken(eventId),
+        });
         
         if (error) {
           console.error("SpeakerQueue: Error cleaning up timers:", error);
@@ -480,7 +474,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     };
 
     cleanupTimersIfQueueEmpty();
-  }, [queue.length, eventId]);
+  }, [queue.length, eventId, isHost]);
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
@@ -499,13 +493,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     isDraggingRef.current = true;
     setQueue(reorderedQueue);
 
-    for (let i = 0; i < reorderedQueue.length; i++) {
-      const { error } = await supabase
-        .from("queue_entries")
-        .update({ position: i + 1 })
-        .eq("id", reorderedQueue[i].id);
-      if (error) console.error("Error updating position:", error);
-    }
+    const { error } = await supabase.rpc("set_queue_positions", {
+      p_event_id: eventId,
+      p_session_token: getSessionToken(eventId),
+      p_entry_ids: reorderedQueue.map((item) => item.id),
+    });
+    if (error) console.error("Error updating position:", error);
 
     // All DB writes done — release the guard, then do ONE sync fetch
     // so the queue reflects the now-correct positions from the DB.
@@ -545,25 +538,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       // Create timer record if timer is enabled
       if (timerConfig.timer_enabled) {
-        // Delete all old inactive timers for this event to prevent accumulation
-        await supabase
-          .from("speaker_timers")
-          .delete()
-          .eq("event_id", eventId)
-          .eq("is_active", false);
-        
-        console.log("SpeakerQueue: Cleaned up old inactive timers");
-        
-        // Now create the new timer
-        const { error: timerError } = await supabase
-          .from("speaker_timers")
-          .insert({
-            event_id: eventId,
-            participant_id: entry.participant.id,
-            started_at: new Date().toISOString(),
-            elapsed_seconds: 0,
-            is_active: true,
-          });
+        // Clears old stopped timers and creates the new one
+        const { error: timerError } = await supabase.rpc("start_speaker_timer", {
+          p_event_id: eventId,
+          p_session_token: sessionToken,
+          p_participant_id: entry.participant.id,
+        });
 
         if (timerError) {
           console.error("Error creating timer:", timerError);
@@ -607,21 +587,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       // Stop the timer if enabled
       if (timerConfig.timer_enabled) {
         console.log("SpeakerQueue: Stopping timer for participant");
-        const { error: timerError } = await supabase
-          .from("speaker_timers")
-          .update({ is_active: false })
-          .eq("event_id", eventId)
-          .eq("participant_id", participantId)
-          .eq("is_active", true);
-
-        if (timerError) console.error("Error stopping timer:", timerError);
-        
-        // Immediately delete inactive timers to prevent accumulation
-        const { error: deleteError } = await supabase
-          .from("speaker_timers")
-          .delete()
-          .eq("event_id", eventId)
-          .eq("is_active", false);
+        // Stops this speaker's timer and clears stopped timers
+        const { error: deleteError } = await supabase.rpc("stop_speaker_timers", {
+          p_event_id: eventId,
+          p_session_token: getSessionToken(eventId),
+          p_participant_id: participantId,
+        });
         
         if (deleteError) {
           console.error("Error deleting inactive timers:", deleteError);
@@ -638,9 +609,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
       // Add to archive
       console.log("SpeakerQueue: Adding to archive");
-      const { error: archiveError } = await supabase.from("speaker_archive").insert({
-        event_id: eventId,
-        participant_id: participantId,
+      const { error: archiveError } = await supabase.rpc("archive_speaker", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+        p_participant_id: participantId,
       });
 
       if (archiveError) {
@@ -824,13 +796,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const handleRequestToSpeak = async () => {
     if (!participant) return;
 
-    const { error } = await supabase
-      .from("speaking_requests")
-      .insert({
-        event_id: eventId,
-        participant_id: participant.id,
-        status: "pending",
-      });
+    const { error } = await supabase.rpc("request_to_speak", {
+      p_event_id: eventId,
+      p_session_token: getSessionToken(eventId),
+    });
 
     if (error) {
       toast({
@@ -852,12 +821,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     if (!participant) return;
 
     try {
-      const { error } = await supabase
-        .from("speaking_requests")
-        .delete()
-        .eq("event_id", eventId)
-        .eq("participant_id", participant.id)
-        .eq("status", "pending");
+      const { error } = await supabase.rpc("cancel_my_speaking_request", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+      });
 
       if (error) throw error;
 
@@ -912,10 +879,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       setPendingRequests(prev => prev.filter(req => req.id !== requestId));
       
       // Add to queue
-      const { error: queueError } = await supabase.from("queue_entries").insert({
-        event_id: eventId,
-        participant_id: participantId,
-        position: queue.length + 1,
+      const { error: queueError } = await supabase.rpc("add_to_queue", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+        p_participant_id: participantId,
       });
 
       if (queueError) {

@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { getSessionToken } from "@/lib/sessionToken";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -81,7 +82,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
       // Fetch all participants (speakers only, not hosts)
       const { data: participantsData } = await supabase
         .from("participants")
-        .select("*")
+        .select("id, event_id, name, gender, role, created_at")
         .eq("event_id", eventId)
         .eq("role", "speaker");
 
@@ -269,10 +270,10 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
       }
 
       // Add to queue
-      const { error: queueError } = await supabase.from("queue_entries").insert({
-        event_id: eventId,
-        participant_id: participantId,
-        position: queue.length + 1,
+      const { error: queueError } = await supabase.rpc("add_to_queue", {
+        p_event_id: eventId,
+        p_session_token: sessionToken,
+        p_participant_id: participantId,
       });
 
       if (queueError) throw queueError;
@@ -352,10 +353,10 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
   };
 
   const handleAddToQueue = async (participantId: string) => {
-    const { error } = await supabase.from("queue_entries").insert({
-      event_id: eventId,
-      participant_id: participantId,
-      position: queue.length + 1,
+    const { error } = await supabase.rpc("add_to_queue", {
+      p_event_id: eventId,
+      p_session_token: getSessionToken(eventId),
+      p_participant_id: participantId,
     });
 
     if (error) {
