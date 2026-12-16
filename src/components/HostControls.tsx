@@ -293,11 +293,6 @@ export function HostControls({ eventId, speakingMode, speakingRequestApprovalReq
 
       if (deleteError) throw deleteError;
 
-      // Reorder if in doppel mode
-      if (speakingMode === "doppel") {
-        await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
-      }
-
       toast({
         title: "Redewunsch akzeptiert",
         description: "Teilnehmer*in wurde zur Redeliste hinzugefügt",

@@ -1,3 +1,4 @@
+import { SPEAKING_MODES, SPEAKING_MODE_ORDER, speakingModeLabel, type SpeakingMode } from "@/lib/speakingModes";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,7 @@ export default function EventList() {
     title: "",
     description: "",
     hostPassword: "",
-    speakingMode: "normal" as "normal" | "doppel" | "einfach",
+    speakingMode: "normal" as SpeakingMode,
   });
 
   useEffect(() => {
@@ -222,7 +223,7 @@ export default function EventList() {
                     <Label htmlFor="speakingMode">Redemodus *</Label>
                     <Select
                       value={formData.speakingMode}
-                      onValueChange={(value: "normal" | "doppel" | "einfach") =>
+                      onValueChange={(value: SpeakingMode) =>
                         setFormData({
                           ...formData,
                           speakingMode: value,
@@ -233,21 +234,15 @@ export default function EventList() {
                         <SelectValue />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="normal">Normal Quotiert (Wechselndes Geschlecht)</SelectItem>
-                        <SelectItem value="doppel">
-                          Doppel Quotiert (Geschlecht + Erstredner*innen-Priorität)
-                        </SelectItem>
-                        <SelectItem value="einfach">
-                          Einfach Quotiert (FLINTA zuerst, dann nach Redehäufigkeit)
-                        </SelectItem>
+                        {SPEAKING_MODE_ORDER.map((mode) => (
+                          <SelectItem key={mode} value={mode}>
+                            {SPEAKING_MODES[mode].label} ({SPEAKING_MODES[mode].short})
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground mt-1">
-                      {formData.speakingMode === "normal"
-                        ? "FLINTA und männliche Redner*innen wechseln sich ab"
-                        : formData.speakingMode === "doppel"
-                          ? "FLINTA Erstredner*innen priorisiert, dann männliche Erstredner"
-                          : "FLINTA Erstredner*innen → Männliche Erstredner → FLINTA Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)"}
+                      {SPEAKING_MODES[formData.speakingMode].description}
                     </p>
                   </div>
                   <Button type="submit" className="w-full" disabled={!hostPasswordValid}>
@@ -302,11 +297,7 @@ export default function EventList() {
                         {event.description && <p className="text-sm text-muted-foreground mt-1">{event.description}</p>}
                         <div className="flex flex-wrap gap-2 mt-2">
                           <Badge variant="secondary">
-                            {event.speaking_mode === "normal"
-                              ? "Normal Quotiert"
-                              : event.speaking_mode === "doppel"
-                                ? "Doppel Quotiert"
-                                : "Einfach Quotiert"}
+                            {speakingModeLabel(event.speaking_mode)}
                           </Badge>
                           <Badge variant="outline" className="font-mono">
                             {event.id.slice(0, 8).toUpperCase()}
@@ -351,17 +342,11 @@ export default function EventList() {
             <div>
               <h3 className="font-semibold mb-2">Redemodi</h3>
               <ul className="text-sm text-muted-foreground space-y-2 sm:ml-4 break-words">
-                <li>
-                  <strong>Normal Quotiert:</strong> FLINTA und männliche Redner*innen wechseln sich ab
-                </li>
-                <li>
-                  <strong>Doppelt Quotiert:</strong> FLINTA Erstredner*innen → Männliche Erstredner → FLINTA
-                  Wiederholung → Männliche Wiederholung
-                </li>
-                <li>
-                  <strong>Einfach Quotiert:</strong> FLINTA Erstredner*innen → Männliche Erstredner → FLINTA
-                  Wiederholung (nach Häufigkeit) → Männliche Wiederholung (nach Häufigkeit)
-                </li>
+                {SPEAKING_MODE_ORDER.map((mode) => (
+                  <li key={mode}>
+                    <strong>{SPEAKING_MODES[mode].label}:</strong> {SPEAKING_MODES[mode].description}
+                  </li>
+                ))}
               </ul>
             </div>
           </CardContent>

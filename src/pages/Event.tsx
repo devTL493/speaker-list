@@ -1,3 +1,4 @@
+import { speakingModeLabel } from "@/lib/speakingModes";
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useNavigate, Link } from "react-router-dom";
 import { subscribeEventDoorbell } from "@/lib/eventDoorbell";
@@ -586,7 +587,7 @@ export default function Event() {
               {event.description && <CardDescription className="text-base">{event.description}</CardDescription>}
               <div className="flex flex-wrap gap-2 mt-4">
                 <span className="text-sm bg-primary/10 text-primary px-3 py-1 rounded-full">
-                  {event.speaking_mode === "normal" ? "Normal Quotiert" : event.speaking_mode === "doppel" ? "Doppelt Quotiert" : "Einfach Quotiert"}
+                  {speakingModeLabel(event.speaking_mode)}
                 </span>
                 {participant && (
                   <span className="text-sm bg-accent px-3 py-1 rounded-full">

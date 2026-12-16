@@ -100,7 +100,7 @@ async function testNormal() {
     const m2 = await join(eventId, "M2", "male");
     const f2 = await join(eventId, "F2", "flinta");
     for (const person of [m1, f1, m2, f2]) await add(eventId, host, person);
-    checkOrder("normal", eventId, await names(eventId), ["F1", "M1", "F2", "M2"]);
+    checkOrder("ohne: sign-up order, no priority", eventId, await names(eventId), ["M1", "F1", "M2", "F2"]);
 
     const duplicate = await db.rpc("add_to_queue", { p_event_id: eventId, p_session_token: host.session_token, p_participant_id: m1.participant_id });
     check("normal: adding the same participant twice is rejected", !!duplicate.error && (await entries(eventId)).length === 4);
@@ -130,11 +130,15 @@ async function testNormal() {
     }));
     checkOrder("manual", eventId, await names(eventId), manualNames);
 
+    const late = await join(eventId, "L1", "flinta");
+    await add(eventId, host, late);
+    checkOrder("ohne: joining keeps the manual order", eventId, await names(eventId), [...manualNames, "L1"]);
+
     must(await db.rpc("reorder_queue", { p_event_id: eventId, p_session_token: host.session_token }));
-    checkOrder("normal re-sort", eventId, await names(eventId), ["F2", "M2", "F1", "M1"]);
+    checkOrder("ohne re-sort restores sign-up order", eventId, await names(eventId), ["M1", "F1", "M2", "F2", "L1"]);
 
     must(await db.rpc("remove_self_from_queue", { p_event_id: eventId, p_session_token: f1.session_token }));
-    checkOrder("normal self-removal", eventId, await names(eventId), ["F2", "M2", "M1"]);
+    checkOrder("ohne self-removal", eventId, await names(eventId), ["M1", "M2", "F2", "L1"]);
   } finally {
     await db.rpc("delete_event_secure", { p_event_id: eventId, p_session_token: host.session_token });
   }
@@ -156,7 +160,7 @@ async function testDoppel() {
     checkOrder("doppel male repeat", eventId, await names(eventId), ["F1", "M1", "F0", "M0"]);
     await finishAndReadd(eventId, host, f0);
     await finishAndReadd(eventId, host, f1);
-    checkOrder("doppel ignores frequency within repeat tier", eventId, await names(eventId), ["M1", "F0", "F1", "M0"]);
+    checkOrder("doppel fewer contributions first within repeat tier", eventId, await names(eventId), ["M1", "F1", "F0", "M0"]);
   } finally {
     await db.rpc("delete_event_secure", { p_event_id: eventId, p_session_token: host.session_token });
   }
@@ -178,14 +182,14 @@ async function testEinfach() {
     checkOrder("einfach male repeat", eventId, await names(eventId), ["F1", "M1", "F0", "M0"]);
     await finishAndReadd(eventId, host, f0);
     await finishAndReadd(eventId, host, f1);
-    checkOrder("einfach fewer contributions first within repeat tier", eventId, await names(eventId), ["M1", "F1", "F0", "M0"]);
+    checkOrder("einfach ignores frequency within repeat tier", eventId, await names(eventId), ["M1", "F0", "F1", "M0"]);
   } finally {
     await db.rpc("delete_event_secure", { p_event_id: eventId, p_session_token: host.session_token });
   }
 }
 
 async function testConcurrentJoins() {
-  const { eventId, host } = await setup("normal");
+  const { eventId, host } = await setup("einfach");
   try {
     const people = [];
     for (let index = 0; index < 6; index++) {
@@ -200,7 +204,8 @@ async function testConcurrentJoins() {
     const positions = current.map((entry) => entry.position);
     check("six concurrent joins all succeed", results.every((result) => !result.error) && current.length === 6);
     check("concurrent joins produce unique sequential positions", same(positions, [1, 2, 3, 4, 5, 6]));
-    check("concurrent joins still alternate genders", current.every((entry, index) => entry.participant.gender === (index % 2 === 0 ? "flinta" : "male")));
+    check("concurrent joins still put FLINTA first-timers first", same(current.map((entry) => entry.participant.gender), ["flinta", "flinta", "flinta", "male", "male", "male"]));
+    
   } finally {
     await db.rpc("delete_event_secure", { p_event_id: eventId, p_session_token: host.session_token });
   }

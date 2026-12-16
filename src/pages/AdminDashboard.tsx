@@ -1,3 +1,4 @@
+import { speakingModeLabel } from "@/lib/speakingModes";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -213,7 +214,7 @@ export default function AdminDashboard() {
                       )}
                       <div className="flex items-center gap-2 text-xs text-muted-foreground">
                         <Users className="h-3 w-3" />
-                        <span>Modus: {event.speaking_mode}</span>
+                        <span>Modus: {speakingModeLabel(event.speaking_mode)}</span>
                       </div>
                       <div className="flex gap-2">
                         <Button

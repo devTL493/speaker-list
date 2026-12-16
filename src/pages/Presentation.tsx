@@ -1,3 +1,4 @@
+import { speakingModeLabel } from "@/lib/speakingModes";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Maximize, Minimize, Mic } from "lucide-react";
@@ -12,7 +13,6 @@ import {
   savePresentationTheme,
 } from "@/lib/presentationThemes";
 
-const MODE_LABEL = { normal: "Normal Quotiert", doppel: "Doppelt Quotiert", einfach: "Einfach Quotiert" } as const;
 const ROW_HEIGHT = 76; // px, one queue row including its gap on large screens
 
 function useNow(intervalMs: number) {
@@ -140,7 +140,7 @@ export default function Presentation() {
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-3 md:px-10 md:py-5">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-bold md:text-4xl">{event.title}</h1>
-          <p className="mt-1 text-sm text-muted-foreground md:text-lg">{MODE_LABEL[event.speaking_mode]}</p>
+          <p className="mt-1 text-sm text-muted-foreground md:text-lg">{speakingModeLabel(event.speaking_mode)}</p>
         </div>
 
         {debateRemaining !== null && (

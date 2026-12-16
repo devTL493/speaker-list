@@ -1,3 +1,4 @@
+import { speakingModeLabel } from "@/lib/speakingModes";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getSessionToken } from "@/lib/sessionToken";
@@ -873,7 +874,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
       await fetchQueue();
       toast({
         title: "Redeliste neu sortiert",
-        description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : speakingMode === "doppel" ? "Doppel" : "Einfach"} Quotiert neu sortiert`,
+        description: speakingMode === "normal" ? "Reihenfolge der Meldungen wiederhergestellt" : `Redeliste gemäß „${speakingModeLabel(speakingMode)}“ neu sortiert`,
       });
     } catch (error) {
       console.error("Error reordering queue:", error);
