@@ -99,7 +99,7 @@ export const TimerConfiguration = ({
         console.error("TimerConfiguration: No session token found");
         toast({
           title: "Authentifizierung erforderlich",
-          description: "Bitte melden Sie sich erneut als Host an",
+          description: "Bitte melde dich erneut als Host an",
           variant: "destructive",
         });
         return;
@@ -161,7 +161,7 @@ export const TimerConfiguration = ({
     if (!totalMinutes || totalMinutes <= 0) {
       toast({
         title: "Validierungsfehler",
-        description: "Bitte geben Sie eine gültige Gesamtzeit ein",
+        description: "Bitte gib eine gültige Gesamtzeit ein",
         variant: "destructive",
       });
       return;
@@ -170,7 +170,7 @@ export const TimerConfiguration = ({
     if (!speakerSeconds || speakerSeconds <= 0) {
       toast({
         title: "Validierungsfehler",
-        description: "Bitte geben Sie eine gültige Redezeit ein",
+        description: "Bitte gib eine gültige Redezeit ein",
         variant: "destructive",
       });
       return;
@@ -419,7 +419,7 @@ export const TimerConfiguration = ({
           Timer-Konfiguration
         </CardTitle>
         <CardDescription>
-          Konfigurieren Sie Zeitlimits für die Debate
+          Konfiguriere Zeitlimits für die Debate
         </CardDescription>
       </CardHeader>
       <CardContent className="space-y-4">

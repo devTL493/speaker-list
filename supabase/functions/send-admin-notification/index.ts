@@ -88,7 +88,7 @@ serve(async (req: Request): Promise<Response> => {
             <div style="background-color: #f5f5f5; padding: 16px; border-radius: 8px; margin: 16px 0;">
               <p style="margin: 0;"><strong>E-Mail:</strong> ${userEmail}</p>
             </div>
-            <p>Bitte melden Sie sich im Admin-Dashboard an, um die Anfrage zu bearbeiten.</p>
+            <p>Bitte melde dich im Admin-Dashboard an, um die Anfrage zu bearbeiten.</p>
             <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
             <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
           </div>
@@ -113,8 +113,8 @@ serve(async (req: Request): Promise<Response> => {
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <h1 style="color: #22c55e;">Admin-Zugang genehmigt! ✓</h1>
-            <p>Gute Nachrichten! Ihre Anfrage für Admin-Zugang wurde genehmigt.</p>
-            <p>Sie können sich jetzt im Admin-Dashboard anmelden und Veranstaltungen verwalten.</p>
+            <p>Gute Nachrichten! Deine Anfrage für Admin-Zugang wurde genehmigt.</p>
+            <p>Du kannst dich jetzt im Admin-Dashboard anmelden und Veranstaltungen verwalten.</p>
             <div style="margin: 24px 0;">
               <a href="${Deno.env.get('SUPABASE_URL')?.replace('.supabase.co', '.lovable.app')}/admin" 
                  style="background-color: #22c55e; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; display: inline-block;">
@@ -145,8 +145,8 @@ serve(async (req: Request): Promise<Response> => {
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <h1 style="color: #ef4444;">Admin-Anfrage abgelehnt</h1>
-            <p>Leider wurde Ihre Anfrage für Admin-Zugang abgelehnt.</p>
-            <p>Wenn Sie glauben, dass dies ein Fehler ist, wenden Sie sich bitte an den Administrator.</p>
+            <p>Leider wurde deine Anfrage für Admin-Zugang abgelehnt.</p>
+            <p>Wenn du glaubst, dass dies ein Fehler ist, wende dich bitte an den Administrator.</p>
             <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
             <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
           </div>

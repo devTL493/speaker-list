@@ -28,6 +28,7 @@ export type Database = {
           is_active: boolean
           speaker_time_seconds: number | null
           speaking_mode: Database["public"]["Enums"]["speaking_mode"]
+          speaking_request_approval_required: boolean
           timer_enabled: boolean | null
           title: string
           total_debate_time_minutes: number | null
@@ -47,6 +48,7 @@ export type Database = {
           is_active?: boolean
           speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
+          speaking_request_approval_required?: boolean
           timer_enabled?: boolean | null
           title: string
           total_debate_time_minutes?: number | null
@@ -65,6 +67,7 @@ export type Database = {
           is_active?: boolean
           speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"]
+          speaking_request_approval_required?: boolean
           timer_enabled?: boolean | null
           title?: string
           total_debate_time_minutes?: number | null
@@ -507,6 +510,7 @@ export type Database = {
           is_active: boolean | null
           speaker_time_seconds: number | null
           speaking_mode: Database["public"]["Enums"]["speaking_mode"] | null
+          speaking_request_approval_required: boolean | null
           timer_enabled: boolean | null
           title: string | null
           total_debate_time_minutes: number | null
@@ -525,6 +529,7 @@ export type Database = {
           is_active?: boolean | null
           speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"] | null
+          speaking_request_approval_required?: boolean | null
           timer_enabled?: boolean | null
           title?: string | null
           total_debate_time_minutes?: number | null
@@ -542,6 +547,7 @@ export type Database = {
           is_active?: boolean | null
           speaker_time_seconds?: number | null
           speaking_mode?: Database["public"]["Enums"]["speaking_mode"] | null
+          speaking_request_approval_required?: boolean | null
           timer_enabled?: boolean | null
           title?: string | null
           total_debate_time_minutes?: number | null
@@ -746,6 +752,14 @@ export type Database = {
           p_entry_id: string
           p_event_id: string
           p_is_speaking: boolean
+          p_session_token: string
+        }
+        Returns: undefined
+      }
+      update_speaking_request_approval: {
+        Args: {
+          p_approval_required: boolean
+          p_event_id: string
           p_session_token: string
         }
         Returns: undefined

@@ -7,7 +7,39 @@ import { debounce } from "@/lib/utils";
 import { useEditor, EditorContent } from "@tiptap/react";
 import StarterKit from "@tiptap/starter-kit";
 import Underline from "@tiptap/extension-underline";
+import { FontFamily, FontSize, LineHeight, TextStyle } from "@tiptap/extension-text-style";
+import { BulletList, OrderedList, TaskItem, TaskList } from "@tiptap/extension-list";
 import { FloatingToolbar } from "./FloatingToolbar";
+
+const StyledBulletList = BulletList.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      listStyleType: {
+        default: "disc",
+        parseHTML: element => element.style.listStyleType || "disc",
+        renderHTML: attributes => ({
+          style: `list-style-type: ${attributes.listStyleType || "disc"}`,
+        }),
+      },
+    };
+  },
+}).configure({ keepAttributes: true });
+
+const StyledOrderedList = OrderedList.extend({
+  addAttributes() {
+    return {
+      ...this.parent?.(),
+      listStyleType: {
+        default: "decimal",
+        parseHTML: element => element.style.listStyleType || "decimal",
+        renderHTML: attributes => ({
+          style: `list-style-type: ${attributes.listStyleType || "decimal"}`,
+        }),
+      },
+    };
+  },
+}).configure({ keepAttributes: true });
 
 type Participant = {
   id: string;
@@ -44,13 +76,28 @@ export function EventNotepad({
 
   const editor = useEditor({
     extensions: [
-      StarterKit,
+      StarterKit.configure({
+        bulletList: false,
+        orderedList: false,
+        underline: false,
+      }),
       Underline,
+      TextStyle,
+      FontFamily,
+      FontSize,
+      LineHeight,
+      StyledBulletList,
+      StyledOrderedList,
+      TaskList,
+      TaskItem.configure({ nested: true }),
     ],
     content: initialContent,
     editorProps: {
       attributes: {
         class: "prose prose-sm max-w-none focus:outline-none min-h-[700px] p-3",
+        role: "textbox",
+        "aria-label": "Persönliche Notizen",
+        "aria-multiline": "true",
       },
     },
     onUpdate: ({ editor }) => {
@@ -159,9 +206,9 @@ export function EventNotepad({
         </div>
       </CardHeader>
       <CardContent>
-        <div className="relative rounded-md border border-input bg-background">
-          <EditorContent editor={editor} />
+        <div className="relative overflow-hidden rounded-md border border-input bg-background">
           <FloatingToolbar editor={editor} />
+          <EditorContent editor={editor} />
         </div>
         <p className="text-xs text-muted-foreground mt-2">
           Diese Notizen siehst nur du.

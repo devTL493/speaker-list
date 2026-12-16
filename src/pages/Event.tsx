@@ -27,6 +27,7 @@ type Event = {
   title: string;
   description: string | null;
   speaking_mode: "normal" | "doppel" | "einfach";
+  speaking_request_approval_required: boolean;
   host_password: string;
   total_debate_time_minutes: number | null;
   speaker_time_seconds: number | null;
@@ -579,7 +580,8 @@ export default function Event() {
               <SpeakerQueue 
                 eventId={eventId!} 
                 participant={participant} 
-                speakingMode={event.speaking_mode} 
+                speakingMode={event.speaking_mode}
+                speakingRequestApprovalRequired={event.speaking_request_approval_required}
                 timerConfig={{
                   speaker_time_seconds: event.speaker_time_seconds,
                   warning_threshold_seconds: event.warning_threshold_seconds,
@@ -589,7 +591,9 @@ export default function Event() {
               {participant?.role === "host" && (
                 <HostControls 
                   eventId={eventId!} 
-                  speakingMode={event.speaking_mode} 
+                  speakingMode={event.speaking_mode}
+                  speakingRequestApprovalRequired={event.speaking_request_approval_required}
+                  onApprovalUpdate={fetchEvent}
                   timerConfig={{
                     total_debate_time_minutes: event.total_debate_time_minutes,
                     speaker_time_seconds: event.speaker_time_seconds,
@@ -636,14 +640,14 @@ export default function Event() {
           <DialogHeader>
             <DialogTitle>{isSigningBackIn ? "Wieder anmelden" : "Veranstaltung beitreten"}</DialogTitle>
             <DialogDescription>
-              {isSigningBackIn ? "Melden Sie sich mit Ihrem Namen und Passwort an" : "Geben Sie Ihre Details ein, um an der Diskussion teilzunehmen"}
+              {isSigningBackIn ? "Melde dich mit deinem Namen und Passwort an" : "Gib deine Details ein, um an der Diskussion teilzunehmen"}
             </DialogDescription>
           </DialogHeader>
 
           {isSigningBackIn ? (
             <form onSubmit={handleSignBackIn} className="space-y-4">
               <div>
-                <Label htmlFor="signin-name">Ihr Name *</Label>
+                <Label htmlFor="signin-name">Dein Name *</Label>
                 <Input 
                   id="signin-name" 
                   required 
@@ -652,7 +656,7 @@ export default function Event() {
                     ...joinForm,
                     name: e.target.value
                   })} 
-                  placeholder="Geben Sie Ihren Namen ein" 
+                  placeholder="Gib deinen Namen ein"
                 />
               </div>
               <div>
@@ -665,7 +669,7 @@ export default function Event() {
                     ...joinForm,
                     passphrase: e.target.value
                   })} 
-                  placeholder="Ihr Passwort" 
+                  placeholder="Dein Passwort"
                 />
               </div>
               <Button type="submit" className="w-full">
@@ -690,7 +694,7 @@ export default function Event() {
           ) : (
             <form onSubmit={handleJoin} className="space-y-4">
               <div>
-                <Label htmlFor="name">Ihr Name *</Label>
+                <Label htmlFor="name">Dein Name *</Label>
                 <Input 
                   id="name" 
                   required 
@@ -699,7 +703,7 @@ export default function Event() {
                     ...joinForm,
                     name: e.target.value
                   })} 
-                  placeholder="Geben Sie Ihren Namen ein" 
+                  placeholder="Gib deinen Namen ein"
                 />
               </div>
               <div>
@@ -767,7 +771,7 @@ export default function Event() {
                         />
                       </div>
               <p className="text-xs text-muted-foreground -mt-2">
-                Setzen Sie ein Passwort, um sich später wieder anmelden zu können
+                Setze ein Passwort, um dich später wieder anmelden zu können
               </p>
               <Button type="submit" className="w-full">
                 Veranstaltung beitreten

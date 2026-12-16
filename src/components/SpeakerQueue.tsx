@@ -79,6 +79,7 @@ type Props = {
   eventId: string;
   participant: Participant | null;
   speakingMode: "normal" | "doppel" | "einfach";
+  speakingRequestApprovalRequired: boolean;
   timerConfig: {
     speaker_time_seconds: number | null;
     warning_threshold_seconds: number | null;
@@ -191,7 +192,7 @@ function SortableQueueItem({
   );
 }
 
-export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }: Props) {
+export function SpeakerQueue({ eventId, participant, speakingMode, speakingRequestApprovalRequired, timerConfig }: Props) {
   const { toast } = useToast();
   const [queue, setQueue] = useState<QueueEntry[]>([]);
   const [archive, setArchive] = useState<ArchiveEntry[]>([]);
@@ -204,6 +205,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
   const [removeSelfConfirmOpen, setRemoveSelfConfirmOpen] = useState(false);
   const [finishSelfConfirmOpen, setFinishSelfConfirmOpen] = useState(false);
   const [finishingSelf, setFinishingSelf] = useState(false);
+  const [isJoiningQueue, setIsJoiningQueue] = useState(false);
   const isDraggingRef = useRef(false);
 
   const sensors = useSensors(
@@ -338,7 +340,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               payload.new?.participant_id === participant.id) {
             console.log("Current participant added to queue, clearing hasActiveRequest");
             setHasActiveRequest(false);
-            if (participant.role === 'speaker') {
+            if (participant.role === 'speaker' && speakingRequestApprovalRequired) {
               toast({
                 title: "Zur Redeliste hinzugefügt",
                 description: "Dein Redewunsch wurde akzeptiert.",
@@ -469,7 +471,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       supabase.removeChannel(requestsChannel);
       supabase.removeChannel(participantsChannel);
     };
-  }, [eventId, participant, fetchQueue]);
+  }, [eventId, participant, fetchQueue, speakingRequestApprovalRequired]);
 
   // Comprehensive timer cleanup when queue becomes empty
   useEffect(() => {
@@ -832,8 +834,39 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
     setHasActiveRequest(true);
     toast({
       title: "Redewunsch gesendet",
-      description: "Der Host wurde über Ihren Redewunsch informiert",
+      description: "Der Host wurde über deinen Redewunsch informiert",
     });
+  };
+
+  const handleAddSelfToQueue = async () => {
+    if (!participant || isJoiningQueue) return;
+
+    setIsJoiningQueue(true);
+    try {
+      const { error } = await supabase.rpc("add_to_queue", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+        p_participant_id: participant.id,
+      });
+
+      if (error) throw error;
+
+      setHasActiveRequest(false);
+      await fetchQueue();
+      toast({
+        title: "Zur Redeliste hinzugefügt",
+        description: "Du hast dich ohne Host-Bestätigung angemeldet.",
+      });
+    } catch (error) {
+      console.error("Error adding self to queue:", error);
+      toast({
+        title: "Fehler",
+        description: "Du konntest nicht zur Redeliste hinzugefügt werden.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsJoiningQueue(false);
+    }
   };
 
   const handleCancelRequest = async () => {
@@ -850,7 +883,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
       setHasActiveRequest(false);
       toast({
         title: "Redewunsch zurückgezogen",
-        description: "Ihr Redewunsch wurde zurückgezogen",
+        description: "Dein Redewunsch wurde zurückgezogen",
       });
     } catch (error) {
       console.error("Error canceling request:", error);
@@ -1032,11 +1065,16 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
 
   const currentSpeaker = queue.find((entry) => entry.is_speaking);
   const upcomingQueue = queue.filter((entry) => !entry.is_speaking);
+  const selfIsQueued = queue.some(
+    entry => entry.participant.id === (selfParticipantId || participant?.id) && !entry.has_spoken
+  );
 
-  // Filter pending requests based on role
-  const visiblePendingRequests = isHost 
-    ? pendingRequests 
-    : pendingRequests.filter(req => req.participant.id === participant?.id);
+  // Hosts can still resolve requests created before direct joining was enabled.
+  const visiblePendingRequests = isHost
+    ? pendingRequests
+    : speakingRequestApprovalRequired
+      ? pendingRequests.filter(req => req.participant.id === participant?.id)
+      : [];
 
   // Sort all items (confirmed + pending) by quota rules to match backend logic
   const sortByQuotaRules = (
@@ -1238,10 +1276,10 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium text-primary">Spricht gerade</p>
-                      <p className="text-lg font-semibold break-words">
+                      <div className="text-lg font-semibold break-words">
                         {currentSpeaker.participant.name}
                         {isSelfSpeaking && <Badge className="ml-2 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}
-                      </p>
+                      </div>
                       <Badge variant="default" className="text-sm mt-1">
                         {currentSpeaker.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                       </Badge>
@@ -1284,18 +1322,19 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
               );
             })()}
 
-            {participant?.role === "speaker" && !hasActiveRequest && !queue.some(e => e.participant.id === (selfParticipantId || participant.id) && !e.has_spoken) && (
-              <Button 
-                onClick={handleRequestToSpeak} 
+            {participant?.role === "speaker" && !selfIsQueued && (speakingRequestApprovalRequired ? !hasActiveRequest : true) && (
+              <Button
+                onClick={speakingRequestApprovalRequired ? handleRequestToSpeak : handleAddSelfToQueue}
                 className="fixed inset-x-4 bottom-4 z-40 h-12 w-auto text-base shadow-lg sm:static sm:z-auto sm:h-10 sm:w-full sm:text-sm sm:shadow-none"
                 variant="outline"
+                disabled={isJoiningQueue}
               >
                 <Hand className="mr-2 h-4 w-4" />
-                Redewunsch anmelden
+                {speakingRequestApprovalRequired ? "Redewunsch anmelden" : isJoiningQueue ? "Wird hinzugefügt..." : "Direkt zur Redeliste"}
               </Button>
             )}
 
-            {hasActiveRequest && (
+            {hasActiveRequest && speakingRequestApprovalRequired && (
               <div className="p-3 bg-accent rounded-lg">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex-1">
@@ -1408,7 +1447,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, timerConfig }
                           #{item.position}
                         </span>
                         <div className="flex-1 min-w-0">
-                          <p className="font-medium break-words">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}</p>
+                          <div className="font-medium break-words">{entry.participant.name} {isSelf && <Badge className="ml-1 bg-blue-600 text-white text-xs font-bold px-1.5 py-0">Du</Badge>}</div>
                           <Badge variant="outline" className="text-xs mt-1">
                             {entry.participant.gender === "flinta" ? "FLINTA" : "Männlich"}
                           </Badge>

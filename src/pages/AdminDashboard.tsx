@@ -54,7 +54,7 @@ export default function AdminDashboard() {
     if (error || !data?.hasAdminRole || data?.status !== 'approved') {
       toast({
         title: "Zugriff verweigert",
-        description: "Sie benötigen genehmigte Admin-Rechte",
+        description: "Du benötigst genehmigte Admin-Rechte",
         variant: "destructive",
       });
       navigate("/admin");
@@ -141,7 +141,7 @@ export default function AdminDashboard() {
             <div>
               <h1 className="text-3xl sm:text-4xl font-bold">Admin Dashboard</h1>
               <p className="text-muted-foreground mt-2 flex flex-wrap items-center gap-2">
-                Verwalten Sie alle Events
+                Verwalte alle Events
                 {adminStatus?.isSuperAdmin && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-primary/10 text-primary text-xs font-medium rounded-full">
                     <Shield className="h-3 w-3" />

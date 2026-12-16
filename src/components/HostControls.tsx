@@ -10,6 +10,7 @@ import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, 
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { UserPlus, UserCheck, UserX, Trash2, KeyRound } from "lucide-react";
 import { TimerConfiguration } from "./TimerConfiguration";
@@ -18,6 +19,8 @@ import { PasswordInput } from "@/components/ui/password-input";
 type Props = {
   eventId: string;
   speakingMode: "normal" | "doppel" | "einfach";
+  speakingRequestApprovalRequired: boolean;
+  onApprovalUpdate: () => void | Promise<void>;
   timerConfig: {
     total_debate_time_minutes: number | null;
     speaker_time_seconds: number | null;
@@ -60,7 +63,7 @@ type SpeakingRequest = {
   };
 };
 
-export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate }: Props) {
+export function HostControls({ eventId, speakingMode, speakingRequestApprovalRequired, onApprovalUpdate, timerConfig, onTimerUpdate }: Props) {
   const { toast } = useToast();
   const [participants, setParticipants] = useState<Participant[]>([]);
   const [queue, setQueue] = useState<QueueEntry[]>([]);
@@ -70,6 +73,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
   const [resetPassphraseDialog, setResetPassphraseDialog] = useState<{ id: string; name: string } | null>(null);
   const [newPassphrase, setNewPassphrase] = useState("");
   const [resetLoading, setResetLoading] = useState(false);
+  const [approvalSaving, setApprovalSaving] = useState(false);
   const [newSpeaker, setNewSpeaker] = useState({
     name: "",
     gender: "flinta" as "male" | "flinta",
@@ -511,12 +515,64 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
     }
   };
 
+  const handleApprovalToggle = async (approvalRequired: boolean) => {
+    if (approvalSaving) return;
+
+    setApprovalSaving(true);
+    try {
+      const { error } = await supabase.rpc("update_speaking_request_approval", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+        p_approval_required: approvalRequired,
+      });
+
+      if (error) throw error;
+
+      await onApprovalUpdate();
+      toast({
+        title: approvalRequired ? "Host-Bestätigung aktiviert" : "Direkte Anmeldung aktiviert",
+        description: approvalRequired
+          ? "Redewünsche müssen wieder akzeptiert oder abgelehnt werden."
+          : "Redner*innen können sich jetzt selbst zur Redeliste hinzufügen.",
+      });
+    } catch (error) {
+      console.error("Error updating speaking request approval:", error);
+      toast({
+        title: "Fehler",
+        description: "Die Einstellung konnte nicht geändert werden.",
+        variant: "destructive",
+      });
+    } finally {
+      setApprovalSaving(false);
+    }
+  };
+
   return (
     <Card>
       <CardHeader>
         <CardTitle className="text-lg">Host-Steuerung</CardTitle>
       </CardHeader>
       <CardContent className="px-3 sm:px-6">
+        <div className="mb-4 flex items-center justify-between gap-4 rounded-lg border bg-accent/20 p-3 sm:p-4">
+          <div className="min-w-0">
+            <Label htmlFor="speaking-request-approval" className="text-sm font-medium">
+              Host-Bestätigung für Redewünsche
+            </Label>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {speakingRequestApprovalRequired
+                ? "Du akzeptierst oder lehnst jeden Redewunsch."
+                : "Redner*innen können sich ohne Bestätigung direkt zur Redeliste hinzufügen."}
+            </p>
+          </div>
+          <Switch
+            id="speaking-request-approval"
+            checked={speakingRequestApprovalRequired}
+            onCheckedChange={handleApprovalToggle}
+            disabled={approvalSaving}
+            aria-label="Host-Bestätigung für Redewünsche"
+          />
+        </div>
+
         <Tabs defaultValue="lobby" className="w-full">
           <TabsList className="grid w-full grid-cols-2 gap-1 h-auto">
             <TabsTrigger value="lobby" className="flex-col sm:flex-row gap-1 py-2">
@@ -612,7 +668,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           <DialogHeader>
             <DialogTitle>Redner*in hinzufügen</DialogTitle>
             <DialogDescription>
-              Fügen Sie eine neue Person zur Lobby hinzu
+              Füge eine neue Person zur Lobby hinzu
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleCreateSpeaker} className="space-y-4">
@@ -661,7 +717,7 @@ export function HostControls({ eventId, speakingMode, timerConfig, onTimerUpdate
           <AlertDialogHeader>
             <AlertDialogTitle>Teilnehmer*in entfernen?</AlertDialogTitle>
             <AlertDialogDescription>
-              Sind Sie sicher, dass Sie <strong>{deleteConfirmDialog?.name}</strong> aus der Lobby entfernen möchten?
+              Bist du sicher, dass du <strong>{deleteConfirmDialog?.name}</strong> aus der Lobby entfernen möchtest?
               Diese Aktion kann nicht rückgängig gemacht werden.
             </AlertDialogDescription>
           </AlertDialogHeader>

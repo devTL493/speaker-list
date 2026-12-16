@@ -15,6 +15,13 @@
       "when": 1797421445304,
       "tag": "0001_self_finish_and_event_doorbell",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797426526302,
+      "tag": "0002_add_speaking_request_approval_setting",
+      "breakpoints": true
     }
   ]
 }

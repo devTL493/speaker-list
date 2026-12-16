@@ -27,8 +27,8 @@ async function sendStatusNotification(userEmail: string, status: 'approved' | 'r
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <h1 style="color: #22c55e;">Admin-Zugang genehmigt! ✓</h1>
-            <p>Gute Nachrichten! Ihre Anfrage für Admin-Zugang wurde genehmigt.</p>
-            <p>Sie können sich jetzt im Admin-Dashboard anmelden und Veranstaltungen verwalten.</p>
+            <p>Gute Nachrichten! Deine Anfrage für Admin-Zugang wurde genehmigt.</p>
+            <p>Du kannst dich jetzt im Admin-Dashboard anmelden und Veranstaltungen verwalten.</p>
             <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
             <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
           </div>
@@ -46,8 +46,8 @@ async function sendStatusNotification(userEmail: string, status: 'approved' | 'r
         html: `
           <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto;">
             <h1 style="color: #ef4444;">Admin-Anfrage abgelehnt</h1>
-            <p>Leider wurde Ihre Anfrage für Admin-Zugang abgelehnt.</p>
-            <p>Wenn Sie glauben, dass dies ein Fehler ist, wenden Sie sich bitte an den Administrator.</p>
+            <p>Leider wurde deine Anfrage für Admin-Zugang abgelehnt.</p>
+            <p>Wenn du glaubst, dass dies ein Fehler ist, wende dich bitte an den Administrator.</p>
             <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
             <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
           </div>

@@ -89,7 +89,7 @@ export default function EventList() {
     if (!hostPasswordValid) {
       toast({
         title: "Validierungsfehler",
-        description: "Bitte bestätigen Sie das Host-Passwort",
+        description: "Bitte bestätige das Host-Passwort",
         variant: "destructive",
       });
       return;
@@ -172,7 +172,7 @@ export default function EventList() {
               <DialogContent className="max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                   <DialogTitle>Neue Veranstaltung erstellen</DialogTitle>
-                  <DialogDescription>Richten Sie eine neue Redeliste für Ihre Diskussion ein</DialogDescription>
+                  <DialogDescription>Richte eine neue Redeliste für deine Diskussion ein</DialogDescription>
                 </DialogHeader>
                 <form onSubmit={handleCreateEvent} className="space-y-4">
                   <div>
@@ -286,7 +286,7 @@ export default function EventList() {
                 <Calendar className="h-5 w-5" />
                 Aktive Veranstaltungen
               </CardTitle>
-              <CardDescription>Klicken Sie auf eine Veranstaltung, um beizutreten</CardDescription>
+              <CardDescription>Klicke auf eine Veranstaltung, um beizutreten</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="space-y-3">
@@ -325,13 +325,13 @@ export default function EventList() {
         <Card>
           <CardHeader>
             <CardTitle>Schnellstart-Anleitung</CardTitle>
-            <CardDescription>So verwendet ihr das Redelisten-System</CardDescription>
+            <CardDescription>So verwendest du das Redelisten-System</CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
             <div>
               <h3 className="font-semibold mb-2">1. Veranstaltung erstellen</h3>
               <p className="text-sm text-muted-foreground">
-                Klickt auf "Veranstaltung erstellen", um eine neue Diskussion mit Ihrem bevorzugten Redemodus
+                Klicke auf "Veranstaltung erstellen", um eine neue Diskussion mit deinem bevorzugten Redemodus
                 einzurichten
               </p>
             </div>

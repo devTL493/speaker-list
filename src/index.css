@@ -166,6 +166,34 @@ All colors MUST be HSL.
     text-decoration: underline;
   }
 
+  .ProseMirror ul[data-type="taskList"] {
+    list-style: none;
+    padding-left: 0;
+  }
+
+  .ProseMirror li[data-type="taskItem"] {
+    display: flex;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+
+  .ProseMirror li[data-type="taskItem"] > label {
+    margin-top: 0.35em;
+  }
+
+  .ProseMirror li[data-type="taskItem"] > div {
+    flex: 1;
+  }
+
+  .ProseMirror li[data-type="taskItem"] input[type="checkbox"] {
+    cursor: pointer;
+  }
+
+  .ProseMirror li[data-type="taskItem"][data-checked="true"] > div {
+    text-decoration: line-through;
+    opacity: 0.65;
+  }
+
   @keyframes flash-red {
     0%, 100% { opacity: 1; }
     50% { opacity: 0.4; }

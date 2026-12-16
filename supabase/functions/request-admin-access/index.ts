@@ -57,7 +57,7 @@ async function notifySuperAdmins(supabaseAdmin: any, requesterEmail: string) {
           <div style="background-color: #f5f5f5; padding: 16px; border-radius: 8px; margin: 16px 0;">
             <p style="margin: 0;"><strong>E-Mail:</strong> ${requesterEmail}</p>
           </div>
-          <p>Bitte melden Sie sich im Admin-Dashboard an, um die Anfrage zu bearbeiten.</p>
+          <p>Bitte melde dich im Admin-Dashboard an, um die Anfrage zu bearbeiten.</p>
           <hr style="border: none; border-top: 1px solid #eee; margin: 24px 0;" />
           <p style="color: #888; font-size: 12px;">Diese E-Mail wurde automatisch von Redeleitung gesendet.</p>
         </div>

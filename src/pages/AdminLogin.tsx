@@ -64,7 +64,7 @@ export default function AdminLogin() {
       if (statusData.status === 'pending') {
         toast({
           title: "Genehmigung ausstehend",
-          description: "Ihr Admin-Antrag wird noch geprüft",
+          description: "Dein Admin-Antrag wird noch geprüft",
         });
         navigate("/admin/pending");
         return;
@@ -98,7 +98,7 @@ export default function AdminLogin() {
     if (!passwordValid) {
       toast({
         title: "Validierungsfehler",
-        description: "Bitte bestätigen Sie Ihr Passwort",
+        description: "Bitte bestätige dein Passwort",
         variant: "destructive",
       });
       return;
@@ -159,7 +159,7 @@ export default function AdminLogin() {
     if (!passwordValid) {
       toast({
         title: "Validierungsfehler",
-        description: "Bitte bestätigen Sie Ihr Passwort",
+        description: "Bitte bestätige dein Passwort",
         variant: "destructive",
       });
       return;
@@ -200,7 +200,7 @@ export default function AdminLogin() {
 
       toast({
         title: "Antrag eingereicht",
-        description: "Ihr Admin-Zugangsantrag wurde eingereicht",
+        description: "Dein Admin-Zugangsantrag wurde eingereicht",
       });
 
       navigate("/admin/pending");
@@ -230,7 +230,7 @@ export default function AdminLogin() {
       if (error) throw error;
       toast({
         title: "E-Mail gesendet",
-        description: "Überprüfen Sie Ihren Posteingang für den Reset-Link",
+        description: "Überprüfe deinen Posteingang für den Reset-Link",
       });
       setShowForgotPassword(false);
       setResetEmail("");
@@ -255,8 +255,8 @@ export default function AdminLogin() {
           <CardTitle className="text-2xl text-center">Admin Access</CardTitle>
           <CardDescription className="text-center">
             {adminExists === false 
-              ? "Erstellen Sie das erste Admin-Konto" 
-              : "Melden Sie sich an oder beantragen Sie Zugang"}
+              ? "Erstelle das erste Admin-Konto"
+              : "Melde dich an oder beantrage Zugang"}
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -352,7 +352,7 @@ export default function AdminLogin() {
                   <div className="bg-muted/50 rounded-lg p-3 mb-2">
                     <div className="flex items-center gap-2 text-sm text-muted-foreground">
                       <UserPlus className="h-4 w-4" />
-                      <span>Ihr Antrag muss von einem Admin genehmigt werden</span>
+                      <span>Dein Antrag muss von einem Admin genehmigt werden</span>
                     </div>
                   </div>
                   <div className="space-y-2">
@@ -362,7 +362,7 @@ export default function AdminLogin() {
                     <Input
                       id="request-email"
                       type="email"
-                      placeholder="ihre-email@example.com"
+                      placeholder="deine-email@example.com"
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
                       required
@@ -394,7 +394,7 @@ export default function AdminLogin() {
           <DialogHeader>
             <DialogTitle>Passwort zurücksetzen</DialogTitle>
             <DialogDescription>
-              Geben Sie Ihre E-Mail-Adresse ein, um einen Reset-Link zu erhalten
+              Gib deine E-Mail-Adresse ein, um einen Reset-Link zu erhalten
             </DialogDescription>
           </DialogHeader>
           <form onSubmit={handleForgotPassword} className="space-y-4">

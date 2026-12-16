@@ -54,13 +54,13 @@ export default function PendingApproval() {
           </div>
           <CardTitle className="text-2xl text-center">Genehmigung ausstehend</CardTitle>
           <CardDescription className="text-center">
-            Ihr Admin-Zugangsantrag wurde eingereicht und wartet auf Genehmigung durch einen bestehenden Administrator.
+            Dein Admin-Zugangsantrag wurde eingereicht und wartet auf Genehmigung durch einen bestehenden Administrator.
           </CardDescription>
         </CardHeader>
         <CardContent className="space-y-4">
           <div className="bg-muted/50 rounded-lg p-4 text-center">
             <p className="text-sm text-muted-foreground">
-              Sie werden automatisch weitergeleitet, sobald Ihr Antrag genehmigt wurde.
+              Du wirst automatisch weitergeleitet, sobald dein Antrag genehmigt wurde.
             </p>
           </div>
           <Button onClick={handleLogout} variant="outline" className="w-full">

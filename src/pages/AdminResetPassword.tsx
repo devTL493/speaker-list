@@ -59,7 +59,7 @@ export default function AdminResetPassword() {
 
       toast({
         title: "Passwort geändert",
-        description: "Ihr Passwort wurde erfolgreich zurückgesetzt",
+        description: "Dein Passwort wurde erfolgreich zurückgesetzt",
       });
 
       await supabase.auth.signOut();
@@ -84,7 +84,7 @@ export default function AdminResetPassword() {
               <AlertTriangle className="h-12 w-12 text-destructive mx-auto mb-4" />
               <CardTitle>Link ungültig oder abgelaufen</CardTitle>
               <CardDescription>
-                Der Reset-Link ist ungültig oder bereits abgelaufen. Bitte fordern Sie einen neuen Link an.
+                Der Reset-Link ist ungültig oder bereits abgelaufen. Bitte fordere einen neuen Link an.
               </CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-2">
@@ -104,7 +104,7 @@ export default function AdminResetPassword() {
             <Lock className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
             <CardTitle>Link wird überprüft...</CardTitle>
             <CardDescription>
-              Bitte warten Sie, während Ihr Reset-Link überprüft wird.
+              Bitte warte, während dein Reset-Link überprüft wird.
             </CardDescription>
           </CardHeader>
         </Card>
@@ -121,7 +121,7 @@ export default function AdminResetPassword() {
           </div>
           <CardTitle className="text-2xl text-center">Neues Passwort setzen</CardTitle>
           <CardDescription className="text-center">
-            Geben Sie Ihr neues Passwort ein
+            Gib dein neues Passwort ein
           </CardDescription>
         </CardHeader>
         <CardContent>
