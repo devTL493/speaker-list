@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/basePath";
 import { useState, useEffect, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -224,7 +225,7 @@ export default function AdminLogin() {
     setResetLoading(true);
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(resetEmail, {
-        redirectTo: window.location.origin + '/admin/reset-password',
+        redirectTo: appUrl('/admin/reset-password'),
       });
       if (error) throw error;
       toast({

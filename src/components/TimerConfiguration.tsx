@@ -1,3 +1,4 @@
+import { appPath } from "@/lib/basePath";
 import { useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
@@ -400,7 +401,7 @@ export const TimerConfiguration = ({
       });
 
       // Navigate to event list
-      window.location.href = "/events";
+      window.location.href = appPath("/");
     } catch (error: any) {
       toast({
         title: "Fehler",

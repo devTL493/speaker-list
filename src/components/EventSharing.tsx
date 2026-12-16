@@ -1,3 +1,4 @@
+import { appUrl } from "@/lib/basePath";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -15,7 +16,7 @@ export function EventSharing({ eventId }: Props) {
   const { toast } = useToast();
   const [showDialog, setShowDialog] = useState(false);
   const [showQR, setShowQR] = useState(false);
-  const eventUrl = `${window.location.origin}/event/${eventId}`;
+  const eventUrl = appUrl(`/event/${eventId}`);
   const eventCode = eventId.slice(0, 8).toUpperCase();
 
   const copyToClipboard = (text: string, label: string) => {
