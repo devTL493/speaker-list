@@ -2,9 +2,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useParams } from "react-router-dom";
 import { Maximize, Minimize, Mic } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PresentationThemeSwitcher } from "@/components/PresentationThemeSwitcher";
 import { cn } from "@/lib/utils";
 import { useLiveEvent } from "@/hooks/useLiveEvent";
 import { debateRemainingSeconds, formatClock, speakerRemainingSeconds } from "@/lib/timers";
+import {
+  loadPresentationTheme,
+  PRESENTATION_THEMES,
+  savePresentationTheme,
+} from "@/lib/presentationThemes";
 
 const MODE_LABEL = { normal: "Normal Quotiert", doppel: "Doppelt Quotiert", einfach: "Einfach Quotiert" } as const;
 const ROW_HEIGHT = 76; // px, one queue row including its gap on large screens
@@ -25,6 +31,12 @@ export default function Presentation() {
   const listRef = useRef<HTMLDivElement>(null);
   const [layout, setLayout] = useState({ rows: 0, columns: 1 });
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [presentationTheme, setPresentationTheme] = useState(loadPresentationTheme);
+  const activeTheme = PRESENTATION_THEMES.find((theme) => theme.id === presentationTheme) ?? PRESENTATION_THEMES[0];
+
+  useEffect(() => {
+    savePresentationTheme(presentationTheme);
+  }, [presentationTheme]);
 
   useEffect(() => {
     const onChange = () => setIsFullscreen(!!document.fullscreenElement);
@@ -62,7 +74,7 @@ export default function Presentation() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center">
+      <div className={cn("min-h-dvh bg-background flex items-center justify-center", activeTheme.className)}>
         <p className="text-muted-foreground">Veranstaltung wird geladen...</p>
       </div>
     );
@@ -70,7 +82,7 @@ export default function Presentation() {
 
   if (isError || !event) {
     return (
-      <div className="min-h-screen bg-background flex items-center justify-center p-6 text-center">
+      <div className={cn("min-h-dvh bg-background flex items-center justify-center p-6 text-center", activeTheme.className)}>
         <p className="text-lg text-muted-foreground">Veranstaltung nicht gefunden</p>
       </div>
     );
@@ -88,6 +100,26 @@ export default function Presentation() {
   const speakerLimit = event.speaker_time_seconds;
   const speakerRunning = !!data.timer && !!current;
   const speakerRemaining = speakerLimit ? speakerRemainingSeconds(speakerLimit, speakerRunning ? data.timer : null, now) : null;
+  const debateStatus = debateRemaining === null
+    ? ""
+    : debatePaused
+      ? "Debatte pausiert"
+      : !debateStarted
+        ? "Debatte noch nicht gestartet"
+        : debateRemaining <= 0
+          ? "Debattenzeit abgelaufen"
+          : debateRemaining <= warning
+            ? "Debattenzeit: Achtung"
+            : "Debattenzeit";
+  const speakerStatus = speakerRemaining === null
+    ? ""
+    : !speakerRunning
+      ? "Redezeit bereit"
+      : speakerRemaining <= 0
+        ? "Redezeit abgelaufen"
+        : speakerRemaining <= warning
+          ? "Redezeit: Achtung"
+          : "Redezeit";
 
   const capacity = layout.rows > 0 ? layout.rows * layout.columns : upcoming.length;
   const overflow = upcoming.length > capacity;
@@ -100,7 +132,11 @@ export default function Presentation() {
   };
 
   return (
-    <div className="min-h-screen md:h-screen bg-background text-foreground flex flex-col md:overflow-hidden">
+    <div
+      data-testid="presentation-screen"
+      data-presentation-theme={presentationTheme}
+      className={cn("min-h-dvh md:h-dvh bg-background text-foreground flex flex-col md:overflow-hidden", activeTheme.className)}
+    >
       <header className="flex flex-wrap items-center gap-x-6 gap-y-3 border-b px-4 py-3 md:px-10 md:py-5">
         <div className="min-w-0 flex-1">
           <h1 className="truncate text-2xl font-bold md:text-4xl">{event.title}</h1>
@@ -109,9 +145,7 @@ export default function Presentation() {
 
         {debateRemaining !== null && (
           <div className="text-right">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground md:text-sm">
-              {debatePaused ? "Debatte pausiert" : debateStarted ? "Debattenzeit" : "Debatte noch nicht gestartet"}
-            </p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground md:text-sm">{debateStatus}</p>
             <p
               data-testid="debate-clock"
               className={cn(
@@ -135,11 +169,12 @@ export default function Presentation() {
             <span
               className={cn(
                 "h-2.5 w-2.5 rounded-full",
-                status === "live" ? "bg-green-500" : status === "offline" ? "bg-destructive" : "bg-warning animate-pulse",
+                status === "live" ? "bg-success" : status === "offline" ? "bg-destructive" : "bg-warning animate-pulse",
               )}
             />
             {status === "live" ? "Live" : status === "offline" ? "Getrennt" : "Verbinde..."}
           </span>
+          <PresentationThemeSwitcher value={presentationTheme} onValueChange={setPresentationTheme} />
           <Button
             variant="ghost"
             size="icon"
@@ -165,6 +200,8 @@ export default function Presentation() {
           </p>
           <p
             data-testid="current-speaker"
+            aria-live="polite"
+            aria-atomic="true"
             className={cn(
               "mt-1 break-words font-bold leading-tight text-[clamp(1.75rem,6vw,5rem)]",
               !current && "text-muted-foreground",
@@ -175,7 +212,7 @@ export default function Presentation() {
         </div>
         {speakerRemaining !== null && (
           <div className="text-right">
-            <p className="text-xs uppercase tracking-wide text-muted-foreground md:text-sm">Redezeit</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground md:text-sm">{speakerStatus}</p>
             <p
               data-testid="speaker-clock"
               className={cn(
@@ -212,7 +249,7 @@ export default function Presentation() {
               }
             >
               {visible.map((entry, index) => (
-                <li key={entry.id} className="flex h-16 items-center gap-4 rounded-lg bg-accent/50 px-4 md:px-6">
+                <li key={entry.id} className="flex h-16 items-center gap-4 rounded-lg border-2 border-transparent bg-accent/50 px-4 md:px-6">
                   <span className="w-10 text-2xl font-bold tabular-nums text-muted-foreground md:text-3xl">{index + 1}</span>
                   <span className="min-w-0 flex-1 truncate text-xl font-semibold md:text-3xl">{entry.participant.name}</span>
                 </li>

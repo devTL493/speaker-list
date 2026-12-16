@@ -1,5 +1,5 @@
 # Current tasks
 
-- [x] Fix inline checklist layout and list indentation, including Tab and Shift+Tab.
-- [x] Add password-confirmed speaker-to-host promotion without creating a second participant.
-- [x] Check permissions, editor behavior, persistence, and the mobile host-switch popup.
+- [x] Add presentation-only light, dark, high-contrast, yellow-on-black, and colour-blind-friendly themes.
+- [x] Make presentation timer states understandable without colour alone.
+- [x] Verify every theme, persistence after reload, and the unchanged event view in the browser.
