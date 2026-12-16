@@ -299,7 +299,7 @@ export default function Event() {
         title: "Veranstaltung gelöscht",
         description: "Die Veranstaltung wurde erfolgreich gelöscht"
       });
-      navigate("/events");
+      navigate("/");
     } catch (error: any) {
       toast({
         title: "Fehler",
