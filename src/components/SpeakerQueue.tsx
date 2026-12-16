@@ -10,8 +10,7 @@ import { Mic, Hand, History, Play, Check, Trash2, GripVertical, RefreshCw, Archi
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
 import {
   DndContext,
-  closestCenter,
-  KeyboardSensor,
+  closestCorners,
   PointerSensor,
   useSensor,
   useSensors,
@@ -20,7 +19,6 @@ import {
 import {
   arrayMove,
   SortableContext,
-  sortableKeyboardCoordinates,
   useSortable,
   verticalListSortingStrategy,
 } from '@dnd-kit/sortable';
@@ -94,24 +92,29 @@ function SortableQueueItem({
   onStartSpeaking, 
   onMarkSpoken, 
   onRemove,
-  archiveCount
+  onKeyboardMove,
+  archiveCount,
+  isOrderSaving,
 }: { 
   entry: QueueEntry; 
   index: number;
   isHost: boolean;
+  isOrderSaving: boolean;
   onStartSpeaking: (id: string) => void;
   onMarkSpoken: (id: string, participantId: string, name: string) => void;
   onRemove: (id: string) => void;
+  onKeyboardMove: (id: string, direction: -1 | 1) => void;
   archiveCount?: number;
 }) {
   const {
     attributes,
     listeners,
     setNodeRef,
+    setActivatorNodeRef,
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: entry.id, disabled: !isHost });
+  } = useSortable({ id: entry.id, disabled: !isHost || isOrderSaving });
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -123,13 +126,24 @@ function SortableQueueItem({
     <div
       ref={setNodeRef}
       style={style}
+      data-testid="host-queue-entry"
+      data-speaker-name={entry.participant.name}
       className="flex items-center gap-2 p-2 sm:p-3 bg-accent/50 rounded-lg"
     >
       {isHost && (
         <div
+          ref={setActivatorNodeRef}
           {...attributes}
           {...listeners}
-          aria-label="Reihenfolge ändern"
+          aria-label={`${entry.participant.name} verschieben`}
+          aria-keyshortcuts="ArrowUp ArrowDown"
+          aria-disabled={isOrderSaving}
+          title="Ziehen oder Pfeil hoch/runter drücken"
+          onKeyDown={(event) => {
+            if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
+            event.preventDefault();
+            onKeyboardMove(entry.id, event.key === "ArrowUp" ? -1 : 1);
+          }}
           className="flex h-11 w-9 shrink-0 touch-none items-center justify-center cursor-grab active:cursor-grabbing sm:h-8 sm:w-6"
         >
           <GripVertical className="h-5 w-5 text-muted-foreground sm:h-4 sm:w-4" />
@@ -206,13 +220,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
   const [finishSelfConfirmOpen, setFinishSelfConfirmOpen] = useState(false);
   const [finishingSelf, setFinishingSelf] = useState(false);
   const [isJoiningQueue, setIsJoiningQueue] = useState(false);
+  const [isSavingOrder, setIsSavingOrder] = useState(false);
+  const [isReordering, setIsReordering] = useState(false);
   const isDraggingRef = useRef(false);
 
   const sensors = useSensors(
-    useSensor(PointerSensor),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
+    useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
   );
 
   const isHost = participant?.role === "host";
@@ -242,7 +255,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
         participant:participants(id, name, gender)
       `)
       .eq("event_id", eventId)
-      .order("position");
+      .order("position")
+      .order("created_at")
+      .order("id");
 
     if (error) {
       console.error("Error fetching queue:", error);
@@ -497,34 +512,74 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
     cleanupTimersIfQueueEmpty();
   }, [queue.length, eventId, isHost]);
 
-  const handleDragEnd = async (event: DragEndEvent) => {
-    const { active, over } = event;
-
-    if (!over || active.id === over.id) return;
-
-    const oldIndex = queue.findIndex((item) => item.id === active.id);
-    const newIndex = queue.findIndex((item) => item.id === over.id);
-
-    const reorderedQueue = arrayMove(queue, oldIndex, newIndex)
-      .map((item, i) => ({ ...item, position: i + 1 }));
-
-    // Mark as manual immediately BEFORE any DB writes so the realtime
-    // callback (triggered by our own updates) does NOT reset the flag.
-    setIsManuallyOrdered(true);
+  const persistManualOrder = async (activeId: string, overId: string) => {
     isDraggingRef.current = true;
+
+    if (activeId === overId || isSavingOrder) {
+      isDraggingRef.current = false;
+      return;
+    }
+
+    // Only upcoming entries are movable. The active speaker keeps their separate place.
+    const oldIndex = upcomingQueue.findIndex((item) => item.id === activeId);
+    const newIndex = upcomingQueue.findIndex((item) => item.id === overId);
+    if (oldIndex < 0 || newIndex < 0) {
+      isDraggingRef.current = false;
+      return;
+    }
+
+    const originalQueue = queue;
+    const wasManuallyOrdered = isManuallyOrdered;
+    const reorderedUpcoming = arrayMove(upcomingQueue, oldIndex, newIndex);
+    const reorderedQueue = [...(currentSpeaker ? [currentSpeaker] : []), ...reorderedUpcoming]
+      .map((item, index) => ({ ...item, position: index + 1 }));
+
+    setIsSavingOrder(true);
+    setIsManuallyOrdered(true);
     setQueue(reorderedQueue);
 
-    const { error } = await supabase.rpc("set_queue_positions", {
-      p_event_id: eventId,
-      p_session_token: getSessionToken(eventId),
-      p_entry_ids: reorderedQueue.map((item) => item.id),
-    });
-    if (error) console.error("Error updating position:", error);
+    try {
+      const { error } = await supabase.rpc("set_queue_positions", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+        p_entry_ids: reorderedQueue.map((item) => item.id),
+      });
+      if (error) throw error;
 
-    // All DB writes done — release the guard, then do ONE sync fetch
-    // so the queue reflects the now-correct positions from the DB.
-    isDraggingRef.current = false;
-    await fetchQueue();
+      toast({
+        title: "Reihenfolge gespeichert",
+        description: "Die neue Reihenfolge ist für alle sichtbar.",
+      });
+    } catch (error) {
+      console.error("Error updating queue positions:", error);
+      setQueue(originalQueue);
+      setIsManuallyOrdered(wasManuallyOrdered);
+      toast({
+        title: "Fehler",
+        description: "Die Reihenfolge konnte nicht gespeichert werden. Die Liste wurde neu geladen.",
+        variant: "destructive",
+      });
+    } finally {
+      isDraggingRef.current = false;
+      setIsSavingOrder(false);
+      await fetchQueue();
+    }
+  };
+
+  const handleDragEnd = async (event: DragEndEvent) => {
+    const { active, over } = event;
+    if (!over) {
+      isDraggingRef.current = false;
+      return;
+    }
+    await persistManualOrder(String(active.id), String(over.id));
+  };
+
+  const handleKeyboardMove = async (entryId: string, direction: -1 | 1) => {
+    const oldIndex = upcomingQueue.findIndex((item) => item.id === entryId);
+    const target = upcomingQueue[oldIndex + direction];
+    if (oldIndex < 0 || !target) return;
+    await persistManualOrder(entryId, target.id);
   };
 
   const handleStartSpeaking = async (entryId: string) => {
@@ -688,7 +743,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
           participant:participants(id, name, gender)
         `)
         .eq("event_id", eventId)
-        .order("position");
+        .order("position")
+        .order("created_at")
+        .order("id");
       
       console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
       setQueue(updatedQueue || []);
@@ -777,7 +834,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
           participant:participants(id, name, gender)
         `)
         .eq("event_id", eventId)
-        .order("position");
+        .order("position")
+        .order("created_at")
+        .order("id");
       
       console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
       setQueue(updatedQueue || []);
@@ -800,18 +859,32 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
   };
 
   const handleReorderByMode = async () => {
-    const storedParticipant = localStorage.getItem(`participant_${eventId}`);
-    const sessionToken = storedParticipant ? JSON.parse(storedParticipant).session_token : null;
-    
-    await supabase.rpc("reorder_queue", { p_event_id: eventId, p_session_token: sessionToken });
+    if (isReordering) return;
+    setIsReordering(true);
 
-    // Clear the manual override so the algorithm is re-applied on next render
-    setIsManuallyOrdered(false);
+    try {
+      const { error } = await supabase.rpc("reorder_queue", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+      });
+      if (error) throw error;
 
-    toast({
-      title: "Redeliste neu sortiert",
-      description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : speakingMode === "doppel" ? "Doppel" : "Einfach"} Quotiert neu sortiert`,
-    });
+      setIsManuallyOrdered(false);
+      await fetchQueue();
+      toast({
+        title: "Redeliste neu sortiert",
+        description: `Redeliste gemäß ${speakingMode === "normal" ? "Normal" : speakingMode === "doppel" ? "Doppel" : "Einfach"} Quotiert neu sortiert`,
+      });
+    } catch (error) {
+      console.error("Error reordering queue:", error);
+      toast({
+        title: "Fehler",
+        description: "Die Redeliste konnte nicht neu sortiert werden.",
+        variant: "destructive",
+      });
+    } finally {
+      setIsReordering(false);
+    }
   };
 
   const handleRequestToSpeak = async () => {
@@ -1076,112 +1149,6 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
       ? pendingRequests.filter(req => req.participant.id === participant?.id)
       : [];
 
-  // Sort all items (confirmed + pending) by quota rules to match backend logic
-  const sortByQuotaRules = (
-    items: UnifiedQueueItem[],
-    archive: ArchiveEntry[]
-  ): UnifiedQueueItem[] => {
-    // Helper to get participant from item
-    const getParticipant = (item: UnifiedQueueItem) => {
-      if (item.type === 'confirmed') {
-        return (item.data as QueueEntry).participant;
-      } else {
-        return (item.data as PendingRequest).participant;
-      }
-    };
-
-    // Helper to get creation time for stable tiebreaking
-    // confirmed items use position (already chronological); pending items use created_at
-    const getCreatedAt = (item: UnifiedQueueItem): number => {
-      if (item.type === 'confirmed') {
-        return (item.data as QueueEntry).position;
-      } else {
-        return new Date((item.data as PendingRequest).created_at).getTime();
-      }
-    };
-
-    // Helper to get archive speak-count
-    const getArchiveCount = (participantId: string) =>
-      archive.filter(a => a.participant_id === participantId).length;
-
-    if (speakingMode === 'normal') {
-      // Trust DB positions as-is for confirmed; pending goes after
-      const confirmed = items
-        .filter(i => i.type === 'confirmed')
-        .sort((a, b) => (a.data as QueueEntry).position - (b.data as QueueEntry).position);
-      const pending = items
-        .filter(i => i.type === 'pending')
-        .sort((a, b) => getCreatedAt(a) - getCreatedAt(b));
-      return [...confirmed, ...pending].map((item, idx) => ({ ...item, position: idx + 1 }));
-    }
-
-    if (speakingMode === 'doppel') {
-      // Original alternating doppel logic
-      const isFirstTime = (participantId: string) =>
-        !archive.some(a => a.participant_id === participantId);
-
-      const flintaFirstTime = items.filter(item => {
-        const p = getParticipant(item);
-        return p.gender === 'flinta' && isFirstTime(p.id);
-      }).sort((a, b) => getCreatedAt(a) - getCreatedAt(b));
-
-      const flintaRepeat = items.filter(item => {
-        const p = getParticipant(item);
-        return p.gender === 'flinta' && !isFirstTime(p.id);
-      }).sort((a, b) => {
-        const diff = getArchiveCount(getParticipant(a).id) - getArchiveCount(getParticipant(b).id);
-        return diff !== 0 ? diff : getCreatedAt(a) - getCreatedAt(b);
-      });
-
-      const maleFirstTime = items.filter(item => {
-        const p = getParticipant(item);
-        return p.gender === 'male' && isFirstTime(p.id);
-      }).sort((a, b) => getCreatedAt(a) - getCreatedAt(b));
-
-      const maleRepeat = items.filter(item => {
-        const p = getParticipant(item);
-        return p.gender === 'male' && !isFirstTime(p.id);
-      }).sort((a, b) => {
-        const diff = getArchiveCount(getParticipant(a).id) - getArchiveCount(getParticipant(b).id);
-        return diff !== 0 ? diff : getCreatedAt(a) - getCreatedAt(b);
-      });
-
-      const result: UnifiedQueueItem[] = [];
-      let pos = 1;
-      flintaFirstTime.forEach(item => result.push({ ...item, position: pos++ }));
-
-      let fi = 0, mfi = 0, mri = 0;
-      while (fi < flintaRepeat.length || mfi < maleFirstTime.length || mri < maleRepeat.length) {
-        if (fi < flintaRepeat.length) result.push({ ...flintaRepeat[fi++], position: pos++ });
-        if (mfi < maleFirstTime.length) result.push({ ...maleFirstTime[mfi++], position: pos++ });
-        else if (mri < maleRepeat.length) result.push({ ...maleRepeat[mri++], position: pos++ });
-      }
-      return result;
-    }
-
-    // einfach mode — strict 4-tier: 0-speaks ALWAYS before >0-speaks, gender is secondary
-    const getEinfachTier = (gender: string, speakCount: number): 1 | 2 | 3 | 4 => {
-      if (speakCount === 0 && gender === 'flinta') return 1;
-      if (speakCount === 0 && gender === 'male')   return 2;
-      if (speakCount > 0  && gender === 'flinta') return 3;
-      return 4; // male, speakCount > 0
-    };
-
-    return [...items]
-      .sort((a, b) => {
-        const pA = getParticipant(a);
-        const pB = getParticipant(b);
-        const countA = getArchiveCount(pA.id);
-        const countB = getArchiveCount(pB.id);
-        const tierA = getEinfachTier(pA.gender, countA);
-        const tierB = getEinfachTier(pB.gender, countB);
-        if (tierA !== tierB) return tierA - tierB;
-        if (countA !== countB) return countA - countB;
-        return getCreatedAt(a) - getCreatedAt(b);
-      })
-      .map((item, idx) => ({ ...item, position: idx + 1 }));
-  };
-
   // Deduplicate: Filter out pending requests for participants already in confirmed queue
   const confirmedParticipantIds = new Set(
     upcomingQueue.map(entry => entry.participant.id)
@@ -1195,12 +1162,12 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
   const allItems: UnifiedQueueItem[] = [
     ...upcomingQueue.map(entry => ({
       type: 'confirmed' as const,
-      position: 0, // Will be calculated by sortByQuotaRules
+      position: 0, // Display positions are assigned by sortByPosition
       data: entry
     })),
     ...uniquePendingRequests.map(request => ({
       type: 'pending' as const,
-      position: 0, // Will be calculated by sortByQuotaRules
+      position: 0, // Display positions are assigned by sortByPosition
       data: request
     }))
   ];
@@ -1216,9 +1183,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
     return [...confirmed, ...pending].map((item, idx) => ({ ...item, position: idx + 1 }));
   };
 
-  const unifiedQueue = isManuallyOrdered
-    ? sortByPosition(allItems)
-    : sortByQuotaRules(allItems, archive);
+  // The database has already applied the event's speaking-mode rules.
+  // Every viewer uses those saved positions; pending requests stay separate at the end.
+  const unifiedQueue = sortByPosition(allItems);
 
   return (
     <Card>
@@ -1243,10 +1210,11 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
                   variant="outline"
                   onClick={handleReorderByMode}
                   className="text-xs h-11 min-w-11 sm:h-9 sm:min-w-0"
-                  aria-label="Neu sortieren"
+                  aria-label={isReordering ? "Wird sortiert" : "Neu sortieren"}
+                  disabled={isReordering || isSavingOrder}
                 >
-                  <RefreshCw className="h-4 w-4 sm:h-3 sm:w-3 sm:mr-1" />
-                  <span className="hidden sm:inline">Neu sortieren</span>
+                  <RefreshCw className={`h-4 w-4 sm:h-3 sm:w-3 sm:mr-1 ${isReordering ? "animate-spin" : ""}`} />
+                  <span className="hidden sm:inline">{isReordering ? "Wird sortiert..." : "Neu sortieren"}</span>
                 </Button>
                 <Button
                   size="sm"
@@ -1357,11 +1325,24 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
             )}
 
             <div className="space-y-2">
-              <p className="text-sm font-medium text-muted-foreground">Als Nächstes</p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-medium text-muted-foreground">Als Nächstes</p>
+                {isHost && upcomingQueue.length > 1 && (
+                  <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <GripVertical className="h-3.5 w-3.5" />
+                    Ziehen oder Pfeiltasten zum Ändern der Reihenfolge
+                  </p>
+                )}
+              </div>
               {isHost ? (
                 <DndContext
                   sensors={sensors}
-                  collisionDetection={closestCenter}
+                  collisionDetection={closestCorners}
+                  onDragStart={() => { isDraggingRef.current = true; }}
+                  onDragCancel={() => {
+                    isDraggingRef.current = false;
+                    fetchQueue();
+                  }}
                   onDragEnd={handleDragEnd}
                 >
                   <SortableContext
@@ -1380,7 +1361,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
                             onStartSpeaking={handleStartSpeaking}
                             onMarkSpoken={handleMarkSpoken}
                             onRemove={handleRemoveFromQueue}
+                            onKeyboardMove={handleKeyboardMove}
                             archiveCount={archiveCounts[entry.participant.id]}
+                            isOrderSaving={isSavingOrder}
                           />
                         );
                       } else {

@@ -106,7 +106,9 @@ export function HostControls({ eventId, speakingMode, speakingRequestApprovalReq
           participant:participants(id, name, gender)
         `)
         .eq("event_id", eventId)
-        .order("position");
+        .order("position")
+        .order("created_at")
+        .order("id");
 
       console.log("HostControls: Queue fetched:", queueData?.length || 0, "entries");
       setQueue(queueData || []); // Explicitly set empty array if no data

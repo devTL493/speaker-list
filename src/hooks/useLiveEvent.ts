@@ -18,6 +18,7 @@ async function fetchLiveEvent(eventId: string) {
       .select("id, position, is_speaking, participant:participants(id, name, gender)")
       .eq("event_id", eventId)
       .order("position")
+      .order("created_at")
       .order("id"),
     supabase
       .from("speaker_timers")

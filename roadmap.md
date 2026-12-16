@@ -1,5 +1,6 @@
 # Current tasks
 
-- [x] Add presentation-only light, dark, high-contrast, yellow-on-black, and colour-blind-friendly themes.
-- [x] Make presentation timer states understandable without colour alone.
-- [x] Verify every theme, persistence after reload, and the unchanged event view in the browser.
+- [x] Test normal, double-quota, and single-quota ordering, manual re-sorting, permissions, malformed order submissions, and concurrent joins.
+- [x] Make database positions authoritative everywhere and repair host drag-and-drop ordering, including active speakers and failure handling.
+- [x] Harden queue functions against incomplete, duplicate, foreign, and concurrent position updates.
+- [x] Verify automatic sorting, drag-and-drop persistence, live updates, keyboard operation, and mobile host controls in the browser.

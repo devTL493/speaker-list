@@ -29,6 +29,13 @@
       "when": 1797428279917,
       "tag": "0003_promote_speaker_to_host",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1797430181703,
+      "tag": "0004_fix_queue_ordering_and_manual_drag",
+      "breakpoints": true
     }
   ]
 }
