@@ -50,6 +50,13 @@
       "when": 1797622554091,
       "tag": "0006_event_scoped_reads",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797623660966,
+      "tag": "0007_delete_archive_entry",
+      "breakpoints": true
     }
   ]
 }

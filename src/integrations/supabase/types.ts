@@ -590,6 +590,14 @@ export type Database = {
         }
         Returns: string
       }
+      delete_archive_entry: {
+        Args: {
+          p_entry_id: string
+          p_event_id: string
+          p_session_token: string
+        }
+        Returns: undefined
+      }
       delete_event_secure: {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined

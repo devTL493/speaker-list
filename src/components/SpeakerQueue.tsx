@@ -224,6 +224,8 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
   const [isJoiningQueue, setIsJoiningQueue] = useState(false);
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
+  const [archiveEntryToDelete, setArchiveEntryToDelete] = useState<ArchiveEntry | null>(null);
+  const [deletingArchiveEntry, setDeletingArchiveEntry] = useState(false);
   const isDraggingRef = useRef(false);
   const selfCancelledRef = useRef(false);
 
@@ -681,6 +683,36 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
       });
     } finally {
       setLoadingButtons(prev => ({ ...prev, [`remove-${entryId}`]: false }));
+    }
+  };
+
+  // Host correction: removes one history entry; the database un-counts it and re-sorts.
+  const handleDeleteArchiveEntry = async () => {
+    const entry = archiveEntryToDelete;
+    if (!entry || deletingArchiveEntry) return;
+    setDeletingArchiveEntry(true);
+    try {
+      const { error } = await supabase.rpc("delete_archive_entry", {
+        p_event_id: eventId,
+        p_session_token: getSessionToken(eventId),
+        p_entry_id: entry.id,
+      });
+      if (error) throw error;
+      setArchive(prev => prev.filter(item => item.id !== entry.id));
+      setArchiveEntryToDelete(null);
+      toast({
+        title: "Eintrag gelöscht",
+        description: `Der Redebeitrag von ${entry.participant.name} zählt nicht mehr.`,
+      });
+    } catch (error) {
+      console.error("Error deleting archive entry:", error);
+      toast({
+        title: "Fehler",
+        description: "Der Eintrag konnte nicht gelöscht werden.",
+        variant: "destructive",
+      });
+    } finally {
+      setDeletingArchiveEntry(false);
     }
   };
 
@@ -1329,6 +1361,11 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
               <History className="h-4 w-4" />
               Redner*innen-Archiv
             </p>
+            {isHost && archive.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Versehentlich eingetragen? Lösche den Eintrag, dann zählt der Redebeitrag nicht mehr.
+              </p>
+            )}
             {archive.map((entry, index) => (
               <div
                 key={entry.id}
@@ -1347,6 +1384,17 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
+                    {isHost && (
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="ml-2 h-11 w-11 p-0 text-destructive hover:text-destructive sm:h-9 sm:w-9"
+                        aria-label={`Redebeitrag von ${entry.participant.name} aus dem Archiv löschen`}
+                        onClick={() => setArchiveEntryToDelete(entry)}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    )}
                   </div>
                 </div>
               </div>
@@ -1360,6 +1408,27 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
         )}
 
       </CardContent>
+
+      <AlertDialog open={!!archiveEntryToDelete} onOpenChange={(open) => { if (!open && !deletingArchiveEntry) setArchiveEntryToDelete(null); }}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Eintrag aus dem Archiv löschen?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Der Redebeitrag von {archiveEntryToDelete?.participant.name} wird gelöscht und zählt nicht mehr. Die Redeliste wird danach neu sortiert. Das kannst du nicht rückgängig machen.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={deletingArchiveEntry}>Abbrechen</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={(e) => { e.preventDefault(); handleDeleteArchiveEntry(); }}
+              disabled={deletingArchiveEntry}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {deletingArchiveEntry ? "Wird gelöscht..." : "Ja, löschen"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={removeSelfConfirmOpen} onOpenChange={setRemoveSelfConfirmOpen}>
         <AlertDialogContent>
