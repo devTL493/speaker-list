@@ -738,7 +738,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
   };
 
   const handleAddSelfToQueue = async () => {
-    if (!participant || isJoiningQueue) return;
+    if (!participant || isJoiningQueue || Object.values(loadingButtons).some(Boolean)) return;
 
     setIsJoiningQueue(true);
     try {
@@ -754,7 +754,9 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
       await fetchQueue();
       toast({
         title: "Zur Redeliste hinzugefügt",
-        description: "Du hast dich ohne Host-Bestätigung angemeldet.",
+        description: isHost
+          ? "Du stehst jetzt auf der Redeliste und behältst deine Host-Steuerung."
+          : "Du hast dich ohne Host-Bestätigung angemeldet.",
       });
     } catch (error) {
       console.error("Error adding self to queue:", error);
@@ -1019,6 +1021,18 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
             )}
             {isHost && (
               <>
+                {!selfIsQueued && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={handleAddSelfToQueue}
+                    className="text-xs h-11 sm:h-9"
+                    disabled={isJoiningQueue || isSavingOrder || Object.values(loadingButtons).some(Boolean)}
+                  >
+                    <Hand className="h-4 w-4 mr-2" />
+                    {isJoiningQueue ? "Wird hinzugefügt..." : "Mich zur Redeliste hinzufügen"}
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="outline"
