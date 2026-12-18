@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Timer } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { supabase } from "@/integrations/supabase/client";
+import { fetchActiveTimer, fetchQueueEntries } from "@/lib/eventData";
+import { subscribeEventDoorbell } from "@/lib/eventDoorbell";
 
 interface SpeakerTimerProps {
   eventId: string;
@@ -21,10 +22,7 @@ export const SpeakerTimer = ({
     // Fetch current timer state
     const fetchTimerState = async () => {
       // First check if there's anyone in the queue
-      const { data: queueData } = await supabase
-        .from("queue_entries")
-        .select("id")
-        .eq("event_id", eventId);
+      const { data: queueData } = await fetchQueueEntries(eventId);
       
       if (!queueData || queueData.length === 0) {
         console.log("SpeakerTimer: Queue is empty, deactivating timer");
@@ -33,14 +31,7 @@ export const SpeakerTimer = ({
         return;
       }
       
-      const { data: activeTimerRow, error: activeTimerError } = await supabase
-        .from("speaker_timers")
-        .select("*")
-        .eq("event_id", eventId)
-        .eq("is_active", true)
-        .order("started_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
+      const { data: activeTimerRow, error: activeTimerError } = await fetchActiveTimer(eventId);
 
       if (activeTimerError) {
         console.error("SpeakerTimer: Failed to fetch timer state", activeTimerError);
@@ -71,49 +62,8 @@ export const SpeakerTimer = ({
 
     fetchTimerState();
 
-    // Subscribe to timer changes
-    const channel = supabase
-      .channel(`speaker-timer-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "speaker_timers",
-          filter: `event_id=eq.${eventId}`,
-        },
-        (payload) => {
-          console.log("SpeakerTimer: Database change detected:", payload.eventType);
-          if (payload.eventType === 'DELETE' || payload.eventType === 'UPDATE') {
-            console.log("SpeakerTimer: Timer deleted/updated, refetching state");
-          }
-          fetchTimerState();
-        }
-      )
-      .subscribe();
-
-    // Also subscribe to queue changes to detect when it becomes empty
-    const queueChannel = supabase
-      .channel(`speaker-timer-queue-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "DELETE",
-          schema: "public",
-          table: "queue_entries",
-          filter: `event_id=eq.${eventId}`,
-        },
-        () => {
-          console.log("SpeakerTimer: Queue entry deleted, refetching");
-          fetchTimerState();
-        }
-      )
-      .subscribe();
-
-    return () => {
-      supabase.removeChannel(channel);
-      supabase.removeChannel(queueChannel);
-    };
+    // Reload whenever the backend signals a change for this event
+    return subscribeEventDoorbell(eventId, fetchTimerState);
   }, [eventId]);
 
   useEffect(() => {
@@ -128,12 +78,8 @@ export const SpeakerTimer = ({
 
     // Safety check every 5 seconds to ensure we're still in sync with DB
     const safetyCheck = setInterval(async () => {
-      const { data: activeTimerExists } = await supabase
-        .from("speaker_timers")
-        .select("id")
-        .eq("event_id", eventId)
-        .eq("is_active", true)
-        .maybeSingle();
+      const { data: activeTimerExists, error } = await fetchActiveTimer(eventId);
+      if (error) return;
       
       if (!activeTimerExists) {
         console.log("SpeakerTimer: Safety check - no active timer, forcing stop");

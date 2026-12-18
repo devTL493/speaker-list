@@ -58,8 +58,8 @@ try {
   rings = 0;
   must(await db.rpc("finish_own_turn", { p_event_id: eventId, p_session_token: anna.session_token }));
 
-  const queue = must(await db.from("queue_entries").select("participant_id, position").eq("event_id", eventId).order("position"));
-  const archive = must(await db.from("speaker_archive").select("participant_id").eq("event_id", eventId));
+  const queue = must(await db.rpc("get_event_queue", { p_event_id: eventId }));
+  const archive = must(await db.rpc("get_event_archive", { p_event_id: eventId }));
   check("finishing removes the own entry", !queue.some((q) => q.participant_id === anna.participant_id));
   check("another participant's entry is untouched", queue.length === 1 && queue[0].participant_id === ben.participant_id);
   check("remaining positions are renumbered from 1", queue[0]?.position === 1);
@@ -67,7 +67,7 @@ try {
 
   // Finishing twice does not record a second contribution
   const again = await db.rpc("finish_own_turn", { p_event_id: eventId, p_session_token: anna.session_token });
-  const archive2 = must(await db.from("speaker_archive").select("id").eq("event_id", eventId));
+  const archive2 = must(await db.rpc("get_event_archive", { p_event_id: eventId }));
   check("finishing twice is rejected and records nothing more", !!again.error && archive2.length === 1);
 
   await new Promise((r) => setTimeout(r, 2000));

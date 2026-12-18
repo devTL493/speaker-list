@@ -59,12 +59,7 @@ try {
     p_event_id: eventId,
     p_session_token: anna.session_token,
   }));
-  const pendingBefore = must(await db
-    .from("speaking_requests")
-    .select("id")
-    .eq("event_id", eventId)
-    .eq("participant_id", anna.participant_id)
-    .eq("status", "pending"));
+  const pendingBefore = (must(await db.rpc("get_event_speaking_requests", { p_event_id: eventId })) as any[]).filter((r) => r.participant_id === anna.participant_id);
   check("speakers can request approval while it is required", pendingBefore.length === 1);
 
   const speakerToggle = await db.rpc("update_speaking_request_approval", {
@@ -129,18 +124,10 @@ try {
     p_session_token: anna.session_token,
     p_participant_id: anna.participant_id,
   }));
-  const queueAfterSelfAdd = must(await db
-    .from("queue_entries")
-    .select("participant_id")
-    .eq("event_id", eventId));
+  const queueAfterSelfAdd = must(await db.rpc("get_event_queue", { p_event_id: eventId }));
   check("speakers can add themselves when approval is off", queueAfterSelfAdd.length === 1 && queueAfterSelfAdd[0].participant_id === anna.participant_id);
 
-  const pendingAfter = must(await db
-    .from("speaking_requests")
-    .select("id")
-    .eq("event_id", eventId)
-    .eq("participant_id", anna.participant_id)
-    .eq("status", "pending"));
+  const pendingAfter = (must(await db.rpc("get_event_speaking_requests", { p_event_id: eventId })) as any[]).filter((r) => r.participant_id === anna.participant_id);
   check("direct joining clears the speaker's older pending request", pendingAfter.length === 0);
 
   must(await db.rpc("add_to_queue", {
@@ -148,10 +135,7 @@ try {
     p_session_token: host.session_token,
     p_participant_id: ben.participant_id,
   }));
-  const queueAfterHostAdd = must(await db
-    .from("queue_entries")
-    .select("participant_id")
-    .eq("event_id", eventId));
+  const queueAfterHostAdd = must(await db.rpc("get_event_queue", { p_event_id: eventId }));
   check("hosts can still add anyone when approval is off", queueAfterHostAdd.length === 2);
 
   await new Promise((resolve) => setTimeout(resolve, 2000));

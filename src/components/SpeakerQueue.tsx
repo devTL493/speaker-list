@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { getSessionToken } from "@/lib/sessionToken";
 import { subscribeEventDoorbell } from "@/lib/eventDoorbell";
+import { fetchArchiveEntries, fetchPendingRequests, fetchQueueEntries } from "@/lib/eventData";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -224,6 +225,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
   const [isSavingOrder, setIsSavingOrder] = useState(false);
   const [isReordering, setIsReordering] = useState(false);
   const isDraggingRef = useRef(false);
+  const selfCancelledRef = useRef(false);
 
   const sensors = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } })
@@ -246,19 +248,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
 
   // Hoisted outside useEffect so handleDragEnd can call it directly
   const fetchQueue = useCallback(async () => {
-    const { data, error } = await supabase
-      .from("queue_entries")
-      .select(`
-        id,
-        position,
-        has_spoken,
-        is_speaking,
-        participant:participants(id, name, gender)
-      `)
-      .eq("event_id", eventId)
-      .order("position")
-      .order("created_at")
-      .order("id");
+    const { data, error } = await fetchQueueEntries(eventId);
 
     if (error) {
       console.error("Error fetching queue:", error);
@@ -271,223 +261,92 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
   useEffect(() => {
     if (!eventId) return;
 
-    const fetchArchive = async () => {
-      const { data, error } = await supabase
-        .from("speaker_archive")
-        .select(`
-          id,
-          participant_id,
-          spoke_at,
-          participant:participants(name, gender)
-        `)
-        .eq("event_id", eventId)
-        .order("spoke_at", { ascending: false });
+    let cancelled = false;
+    let latestRun = 0;
+    // What this participant's own status was at the previous reload, to notice
+    // an accepted or declined speaking request.
+    let known = false;
+    let wasInQueue = false;
+    let hadRequest = false;
 
-      if (error) {
-        console.error("Error fetching archive:", error);
+    const reload = async () => {
+      const run = ++latestRun;
+      const [queueResult, archiveResult, requestsResult] = await Promise.all([
+        fetchQueueEntries(eventId),
+        fetchArchiveEntries(eventId),
+        fetchPendingRequests(eventId),
+      ]);
+      if (cancelled || run !== latestRun) return;
+
+      if (queueResult.error) {
+        console.error("Error fetching queue:", queueResult.error);
+      } else if (!isDraggingRef.current) {
+        // Skipped during our own drag; the drag handler reloads once it has saved.
+        if (known) setIsManuallyOrdered(false);
+        setQueue(queueResult.data as any);
+      }
+
+      if (archiveResult.error) {
+        console.error("Error fetching archive:", archiveResult.error);
+      } else {
+        setArchive(archiveResult.data as any);
+        const counts: Record<string, number> = {};
+        archiveResult.data!.forEach((entry) => {
+          counts[entry.participant_id] = (counts[entry.participant_id] || 0) + 1;
+        });
+        setArchiveCounts(counts);
+      }
+
+      if (requestsResult.error) {
+        console.error("Error fetching pending requests:", requestsResult.error);
+      } else {
+        setPendingRequests(requestsResult.data as any);
+      }
+
+      if (queueResult.error || requestsResult.error) return;
+      if (!participant) {
+        known = true;
         return;
       }
 
-      setArchive(data as any);
-      
-      // Calculate archive counts for each participant
-      const counts: Record<string, number> = {};
-      (data as any[]).forEach(entry => {
-        counts[entry.participant_id] = (counts[entry.participant_id] || 0) + 1;
-      });
-      setArchiveCounts(counts);
-    };
+      const inQueue = queueResult.data!.some((entry) => entry.participant.id === participant.id);
+      const hasRequest = requestsResult.data!.some((request) => request.participant.id === participant.id);
+      setHasActiveRequest(hasRequest);
 
-    const fetchPendingRequests = async () => {
-      const { data, error } = await supabase
-        .from("speaking_requests")
-        .select(`
-          id,
-          created_at,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .eq("status", "pending");
-
-      if (error) {
-        console.error("Error fetching pending requests:", error);
-        return;
+      if (known && participant.role === "speaker") {
+        if (!wasInQueue && inQueue) {
+          if (speakingRequestApprovalRequired) {
+            toast({
+              title: "Zur Redeliste hinzugefügt",
+              description: "Dein Redewunsch wurde akzeptiert.",
+            });
+          }
+        } else if (hadRequest && !hasRequest && !inQueue && !selfCancelledRef.current) {
+          toast({
+            title: "Redewunsch abgelehnt",
+            description: "Dein Redewunsch wurde vom Host abgelehnt.",
+            variant: "destructive",
+          });
+        }
       }
+      if (!hasRequest) selfCancelledRef.current = false;
 
-      setPendingRequests(data as any);
+      known = true;
+      wasInQueue = inQueue;
+      hadRequest = hasRequest;
     };
 
-    const checkActiveRequest = async () => {
-      if (!participant) return;
-      
-      const { data } = await supabase
-        .from("speaking_requests")
-        .select("id")
-        .eq("event_id", eventId)
-        .eq("participant_id", participant.id)
-        .eq("status", "pending")
-        .maybeSingle();
+    reload();
 
-      setHasActiveRequest(!!data);
-    };
-
-    fetchQueue();
-    fetchArchive();
-    fetchPendingRequests();
-    checkActiveRequest();
-
-    // Subscribe to queue changes with logging
-    const queueChannel = supabase
-      .channel(`queue-speaker-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "queue_entries",
-          filter: `event_id=eq.${eventId}`,
-        },
-        (payload) => {
-          console.log("Queue change detected:", payload);
-          
-          // If current participant was added to queue, clear their request flag and notify
-          if (payload.eventType === 'INSERT' && 
-              participant && 
-              payload.new?.participant_id === participant.id) {
-            console.log("Current participant added to queue, clearing hasActiveRequest");
-            setHasActiveRequest(false);
-            if (participant.role === 'speaker' && speakingRequestApprovalRequired) {
-              toast({
-                title: "Zur Redeliste hinzugefügt",
-                description: "Dein Redewunsch wurde akzeptiert.",
-              });
-            }
-          }
-          
-          // Only reset manual ordering and refetch for external changes.
-          // During our own drag writes we skip fetchQueue entirely — handleDragEnd
-          // calls it once after all positions are written.
-          if (!isDraggingRef.current) {
-            setIsManuallyOrdered(false);
-            fetchQueue();
-          }
-        }
-      )
-      .subscribe((status) => {
-        console.log("Queue channel status:", status);
-      });
-
-    // Subscribe to archive changes
-    const archiveChannel = supabase
-      .channel(`archive-speaker-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "speaker_archive",
-          filter: `event_id=eq.${eventId}`,
-        },
-        (payload) => {
-          console.log("Archive change detected:", payload);
-          fetchArchive();
-        }
-      )
-      .subscribe((status) => {
-        console.log("Archive channel status:", status);
-      });
-
-    // Subscribe to speaking request changes
-    const requestsChannel = supabase
-      .channel(`requests-speaker-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "speaking_requests",
-          filter: `event_id=eq.${eventId}`,
-        },
-        (payload) => {
-          console.log("Request change detected:", payload);
-          
-          // If this is a DELETE event for the current participant's request, clear the flag
-          if (payload.eventType === 'DELETE' && 
-              participant && 
-              payload.old?.participant_id === participant.id) {
-            console.log("Current participant's request was deleted, clearing hasActiveRequest");
-            setHasActiveRequest(false);
-            
-            // Check if the speaker was added to queue (accepted) or just rejected
-            if (participant.role === 'speaker') {
-              // Small delay to let the queue INSERT propagate first
-              setTimeout(() => {
-                supabase
-                  .from("queue_entries")
-                  .select("id")
-                  .eq("event_id", eventId)
-                  .eq("participant_id", participant.id)
-                  .eq("has_spoken", false)
-                  .then(({ data }) => {
-                    if (!data || data.length === 0) {
-                      toast({
-                        title: "Redewunsch abgelehnt",
-                        description: "Dein Redewunsch wurde vom Host abgelehnt.",
-                        variant: "destructive",
-                      });
-                    }
-                  });
-              }, 500);
-            }
-          }
-          
-          fetchPendingRequests();
-          checkActiveRequest();
-        }
-      )
-      .subscribe((status) => {
-        console.log("Requests channel status:", status);
-      });
-
-    // Subscribe to participant changes (when host adds new speakers)
-    const participantsChannel = supabase
-      .channel(`participants-speaker-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "participants",
-          filter: `event_id=eq.${eventId}`,
-        },
-        (payload) => {
-          console.log("Participant change detected:", payload);
-          // Refetch all data to ensure consistency
-          if (!isDraggingRef.current) {
-            fetchQueue();
-          }
-          fetchPendingRequests();
-        }
-      )
-      .subscribe((status) => {
-        console.log("Participants channel status:", status);
-      });
-
-    // The backend's change signal reaches every viewer, so the list also updates when
-    // someone else finishes or leaves on their own.
-    const stopDoorbell = subscribeEventDoorbell(eventId, () => {
-      if (!isDraggingRef.current) fetchQueue();
-      fetchArchive();
-    });
+    // The backend's change signal reaches every viewer for any change to this event's
+    // speaker list, requests, history or participants.
+    const stopDoorbell = subscribeEventDoorbell(eventId, reload);
 
     return () => {
+      cancelled = true;
       stopDoorbell();
-      supabase.removeChannel(queueChannel);
-      supabase.removeChannel(archiveChannel);
-      supabase.removeChannel(requestsChannel);
-      supabase.removeChannel(participantsChannel);
     };
-  }, [eventId, participant, fetchQueue, speakingRequestApprovalRequired]);
+  }, [eventId, participant, speakingRequestApprovalRequired]);
 
   // Comprehensive timer cleanup when queue becomes empty
   useEffect(() => {
@@ -674,13 +533,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
         if (deleteError) {
           console.error("Error deleting inactive timers:", deleteError);
         } else {
-          console.log("SpeakerQueue: Inactive timers deleted, broadcasting update");
-          // Force immediate refetch on all clients
-          await supabase
-            .from("speaker_timers")
-            .select("id")
-            .eq("event_id", eventId)
-            .limit(0);
+          console.log("SpeakerQueue: Inactive timers deleted");
         }
       }
 
@@ -734,30 +587,14 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
 
       // Force immediate refetch to ensure UI is in sync
       console.log("SpeakerQueue: Force fetching queue after mark as done");
-      const { data: updatedQueue } = await supabase
-        .from("queue_entries")
-        .select(`
-          id,
-          position,
-          has_spoken,
-          is_speaking,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .order("position")
-        .order("created_at")
-        .order("id");
+      const { data: updatedQueue } = await fetchQueueEntries(eventId);
       
       console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
       setQueue(updatedQueue || []);
       setIsManuallyOrdered(false);
       
       // Also refetch archive to update counts
-      const { data: updatedArchive } = await supabase
-        .from("speaker_archive")
-        .select("id, participant_id, spoke_at, participant:participants(name, gender)")
-        .eq("event_id", eventId)
-        .order("spoke_at", { ascending: false });
+      const { data: updatedArchive } = await fetchArchiveEntries(eventId);
       
       if (updatedArchive) {
         setArchive(updatedArchive as any);
@@ -825,19 +662,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
       
       // Force refetch to ensure UI is in sync
       console.log("SpeakerQueue: Force fetching queue after removal");
-      const { data: updatedQueue } = await supabase
-        .from("queue_entries")
-        .select(`
-          id,
-          position,
-          has_spoken,
-          is_speaking,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .order("position")
-        .order("created_at")
-        .order("id");
+      const { data: updatedQueue } = await fetchQueueEntries(eventId);
       
       console.log("SpeakerQueue: Refetched queue has", updatedQueue?.length || 0, "entries");
       setQueue(updatedQueue || []);
@@ -947,12 +772,16 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
     if (!participant) return;
 
     try {
+      selfCancelledRef.current = true;
       const { error } = await supabase.rpc("cancel_my_speaking_request", {
         p_event_id: eventId,
         p_session_token: getSessionToken(eventId),
       });
 
-      if (error) throw error;
+      if (error) {
+        selfCancelledRef.current = false;
+        throw error;
+      }
 
       setHasActiveRequest(false);
       toast({
@@ -1073,15 +902,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
     } catch (error) {
       console.error("Error approving request:", error);
       // Refetch to ensure correct state
-      const { data } = await supabase
-        .from("speaking_requests")
-        .select(`
-          id,
-          created_at,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .eq("status", "pending");
+      const { data } = await fetchPendingRequests(eventId);
       
       if (data) setPendingRequests(data as any);
       
@@ -1109,15 +930,7 @@ export function SpeakerQueue({ eventId, participant, speakingMode, speakingReque
 
       if (error) {
         // Rollback on error - refetch correct state
-        const { data } = await supabase
-          .from("speaking_requests")
-          .select(`
-            id,
-            created_at,
-            participant:participants(id, name, gender)
-          `)
-          .eq("event_id", eventId)
-          .eq("status", "pending");
+        const { data } = await fetchPendingRequests(eventId);
         
         if (data) setPendingRequests(data as any);
         throw error;

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchActiveTimer, fetchQueueEntries } from "@/lib/eventData";
 import { subscribeEventDoorbell, type DoorbellStatus } from "@/lib/eventDoorbell";
 
 export type LiveQueueEntry = {
@@ -13,21 +14,8 @@ export type LiveQueueEntry = {
 async function fetchLiveEvent(eventId: string) {
   const [event, queue, timer] = await Promise.all([
     supabase.from("events_public").select("*").eq("id", eventId).maybeSingle(),
-    supabase
-      .from("queue_entries")
-      .select("id, position, is_speaking, participant:participants(id, name, gender)")
-      .eq("event_id", eventId)
-      .order("position")
-      .order("created_at")
-      .order("id"),
-    supabase
-      .from("speaker_timers")
-      .select("id, participant_id, started_at, elapsed_seconds")
-      .eq("event_id", eventId)
-      .eq("is_active", true)
-      .order("started_at", { ascending: false })
-      .limit(1)
-      .maybeSingle(),
+    fetchQueueEntries(eventId),
+    fetchActiveTimer(eventId),
   ]);
   if (event.error) throw event.error;
   if (queue.error) throw queue.error;

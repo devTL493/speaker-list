@@ -622,6 +622,60 @@ export type Database = {
         Args: { p_event_id: string; p_session_token: string }
         Returns: undefined
       }
+      get_event_active_timer: {
+        Args: { p_event_id: string }
+        Returns: {
+          elapsed_seconds: number
+          id: string
+          is_active: boolean
+          participant_id: string
+          started_at: string
+        }[]
+      }
+      get_event_archive: {
+        Args: { p_event_id: string }
+        Returns: {
+          id: string
+          participant_gender: Database["public"]["Enums"]["gender_type"]
+          participant_id: string
+          participant_name: string
+          spoke_at: string
+        }[]
+      }
+      get_event_participants: {
+        Args: { p_event_id: string }
+        Returns: {
+          created_at: string
+          event_id: string
+          gender: Database["public"]["Enums"]["gender_type"]
+          id: string
+          name: string
+          role: Database["public"]["Enums"]["participant_role"]
+        }[]
+      }
+      get_event_queue: {
+        Args: { p_event_id: string }
+        Returns: {
+          created_at: string
+          has_spoken: boolean
+          id: string
+          is_speaking: boolean
+          participant_gender: Database["public"]["Enums"]["gender_type"]
+          participant_id: string
+          participant_name: string
+          position: number
+        }[]
+      }
+      get_event_speaking_requests: {
+        Args: { p_event_id: string }
+        Returns: {
+          created_at: string
+          id: string
+          participant_gender: Database["public"]["Enums"]["gender_type"]
+          participant_id: string
+          participant_name: string
+        }[]
+      }
       get_my_notes: {
         Args: { p_event_id: string; p_session_token: string }
         Returns: {

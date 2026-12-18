@@ -55,12 +55,8 @@ async function add(eventId: string, host: any, person: Person) {
 }
 
 async function entries(eventId: string) {
-  return must(await db.from("queue_entries")
-    .select("id, position, participant:participants(name, gender)")
-    .eq("event_id", eventId)
-    .order("position")
-    .order("created_at")
-    .order("id")) as any[];
+  const rows = must(await db.rpc("get_event_queue", { p_event_id: eventId })) as any[];
+  return rows.map((r) => ({ id: r.id, position: r.position, participant: { name: r.participant_name, gender: r.participant_gender } }));
 }
 
 async function names(eventId: string) {

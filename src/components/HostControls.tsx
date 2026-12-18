@@ -1,5 +1,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { supabase } from "@/integrations/supabase/client";
+import { fetchParticipants, fetchPendingRequests, fetchQueueEntries } from "@/lib/eventData";
+import { subscribeEventDoorbell } from "@/lib/eventDoorbell";
 import { getSessionToken } from "@/lib/sessionToken";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -84,11 +86,8 @@ export function HostControls({ eventId, speakingMode, speakingRequestApprovalReq
       console.log("HostControls: fetchData called at", new Date().toISOString());
       
       // Fetch all participants (speakers only, not hosts)
-      const { data: participantsData } = await supabase
-        .from("participants")
-        .select("id, event_id, name, gender, role, created_at")
-        .eq("event_id", eventId)
-        .eq("role", "speaker");
+      const { data: allParticipants } = await fetchParticipants(eventId);
+      const participantsData = allParticipants?.filter((p) => p.role === "speaker");
 
       console.log("HostControls: Participants fetched:", participantsData?.length || 0);
       if (participantsData) {
@@ -96,32 +95,13 @@ export function HostControls({ eventId, speakingMode, speakingRequestApprovalReq
       }
 
       // Fetch queue
-      const { data: queueData } = await supabase
-        .from("queue_entries")
-        .select(`
-          id,
-          position,
-          has_spoken,
-          is_speaking,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .order("position")
-        .order("created_at")
-        .order("id");
+      const { data: queueData } = await fetchQueueEntries(eventId);
 
       console.log("HostControls: Queue fetched:", queueData?.length || 0, "entries");
       setQueue(queueData || []); // Explicitly set empty array if no data
 
       // Fetch pending speaking requests
-      const { data: requestsData } = await supabase
-        .from("speaking_requests")
-        .select(`
-          id,
-          participant:participants(id, name, gender)
-        `)
-        .eq("event_id", eventId)
-        .eq("status", "pending");
+      const { data: requestsData } = await fetchPendingRequests(eventId);
 
       console.log("HostControls: Requests fetched:", requestsData?.length || 0);
       if (requestsData) {
@@ -137,98 +117,8 @@ export function HostControls({ eventId, speakingMode, speakingRequestApprovalReq
 
     fetchData();
 
-    // Subscribe to real-time updates with role-based channel names
-    const participantsChannel = supabase
-      .channel(`participants-host-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "participants",
-          filter: `event_id=eq.${eventId}`,
-        },
-        (payload) => {
-          console.log("Host: Participant change detected:", payload);
-          fetchData();
-        }
-      )
-      .subscribe((status) => {
-        console.log("Host: Participants channel status:", status);
-      });
-
-    const queueChannel = supabase
-      .channel(`queue-host-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "queue_entries",
-          filter: `event_id=eq.${eventId}`,
-        },
-        async (payload) => {
-          console.log("Host: Queue change detected:", payload);
-          // Immediate fetch
-          await fetchData();
-          // Quick refetch to catch any race conditions
-          setTimeout(() => fetchData(), 100);
-          // Final safety refetch
-          setTimeout(() => fetchData(), 600);
-        }
-      )
-      .subscribe((status) => {
-        console.log("Host: Queue channel status:", status);
-      });
-
-    // Subscribe to speaker archive changes
-    const archiveChannel = supabase
-      .channel(`archive-host-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "speaker_archive",
-          filter: `event_id=eq.${eventId}`,
-        },
-        async (payload) => {
-          console.log("Host: Archive change detected:", payload);
-          // Immediate fetch
-          await fetchData();
-          // Quick refetch
-          setTimeout(() => fetchData(), 200);
-          // Final safety refetch
-          setTimeout(() => fetchData(), 600);
-        }
-      )
-      .subscribe();
-
-    const requestsChannel = supabase
-      .channel(`requests-host-${eventId}`)
-      .on(
-        "postgres_changes",
-        {
-          event: "*",
-          schema: "public",
-          table: "speaking_requests",
-          filter: `event_id=eq.${eventId}`,
-        },
-        (payload) => {
-          console.log("Host: Request change detected:", payload);
-          fetchData();
-        }
-      )
-      .subscribe((status) => {
-        console.log("Host: Requests channel status:", status);
-      });
-
-    return () => {
-      supabase.removeChannel(participantsChannel);
-      supabase.removeChannel(queueChannel);
-      supabase.removeChannel(archiveChannel);
-      supabase.removeChannel(requestsChannel);
-    };
+    // Reload whenever the backend signals a change for this event
+    return subscribeEventDoorbell(eventId, fetchData);
   }, [eventId]);
 
   // Force refetch when queue becomes empty to ensure lobby updates
